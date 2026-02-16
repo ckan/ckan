@@ -7,6 +7,9 @@ from ckan.types import (
 from ckan.plugins.toolkit import missing
 
 
+SYSTEM_COLUMN_NAMES = ('tableoid', 'xmin', 'cmin', 'xmax', 'cmax', 'ctid')
+
+
 def to_datastore_plugin_data(plugin_key: str):
     """
     Return a validator that will move values from data to
