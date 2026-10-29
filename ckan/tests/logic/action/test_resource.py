@@ -389,6 +389,31 @@ def test_resource_create_for_update():
             description="hey",
         )
         assert mock_package_show.call_args_list[0][0][0].get("for_update") is True
+        assert mock_package_show.call_args_list[0][0][0].get("use_cache") is False
+
+
+def test_resource_create_preserves_unindexed_relationship():
+    dataset = factories.Dataset()
+    related = factories.Dataset()
+    model.Package.get(dataset["id"]).add_relationship(
+        "depends_on", model.Package.get(related["id"])
+    )
+    model.Session.commit()
+
+    assert helpers.call_action(
+        "package_show", id=dataset["id"]
+    )["relationships_as_subject"] == []
+
+    helpers.call_action(
+        "resource_create",
+        package_id=dataset["id"],
+        url="https://example.com/data.csv",
+    )
+
+    relationship = model.Package.get(dataset["id"]).get_relationships_with(
+        model.Package.get(related["id"]), "depends_on"
+    )[0]
+    assert relationship.state == "active"
 
 
 def test_resource_create_copies_other_resources():
@@ -458,6 +483,7 @@ def test_resource_delete_for_delete():
     with mock.patch.dict("ckan.logic._actions", {"package_show": mock_package_show}):
         helpers.call_action("resource_delete", id=resource["id"], description="hey")
         assert mock_package_show.call_args_list[1][0][0].get("for_update") is True
+        assert mock_package_show.call_args_list[1][0][0].get("use_cache") is False
 
 
 @pytest.mark.ckan_config("ckan.auth.allow_dataset_collaborators", True)
@@ -603,6 +629,29 @@ def test_resource_patch_for_update():
     with mock.patch.dict("ckan.logic._actions", {"package_show": mock_package_show}):
         helpers.call_action("resource_patch", id=resource["id"], description="hey")
         assert mock_package_show.call_args_list[0][0][0].get("for_update") is True
+        assert mock_package_show.call_args_list[0][0][0].get("use_cache") is False
+
+
+def test_resource_patch_preserves_unindexed_relationship():
+    resource = factories.Resource(url="http://first")
+    related = factories.Dataset()
+    model.Package.get(resource["package_id"]).add_relationship(
+        "depends_on", model.Package.get(related["id"])
+    )
+    model.Session.commit()
+
+    assert helpers.call_action(
+        "package_show", id=resource["package_id"]
+    )["relationships_as_subject"] == []
+
+    helpers.call_action(
+        "resource_patch", id=resource["id"], url="http://second"
+    )
+
+    relationship = model.Package.get(resource["package_id"]).get_relationships_with(
+        model.Package.get(related["id"]), "depends_on"
+    )[0]
+    assert relationship.state == "active"
 
 
 def test_resource_patch_copies_other_resources():
@@ -1461,6 +1510,31 @@ def test_resource_update_for_update():
     with mock.patch.dict("ckan.logic._actions", {"package_show": mock_package_show}):
         helpers.call_action("resource_update", id=resource["id"], description="hey")
         assert mock_package_show.call_args_list[0][0][0].get("for_update") is True
+        assert mock_package_show.call_args_list[0][0][0].get("use_cache") is False
+
+
+@pytest.mark.ckan_config("ckan.plugins", "image_view text_view resource_proxy")
+@pytest.mark.usefixtures("with_plugins")
+def test_resource_update_preserves_unindexed_relationship():
+    resource = factories.Resource(url="http://first")
+    related = factories.Dataset()
+    model.Package.get(resource["package_id"]).add_relationship(
+        "depends_on", model.Package.get(related["id"])
+    )
+    model.Session.commit()
+
+    assert helpers.call_action(
+        "package_show", id=resource["package_id"]
+    )["relationships_as_subject"] == []
+
+    helpers.call_action(
+        "resource_update", id=resource["id"], url="http://second"
+    )
+
+    relationship = model.Package.get(resource["package_id"]).get_relationships_with(
+        model.Package.get(related["id"]), "depends_on"
+    )[0]
+    assert relationship.state == "active"
 
 
 @pytest.mark.ckan_config("ckan.plugins", "image_view text_view resource_proxy")
@@ -1483,6 +1557,7 @@ def test_resource_reorder_for_update():
             order=[resource2["id"], resource1["id"]],
         )
         assert mock_package_show.call_args_list[0][0][0].get("for_update") is True
+        assert mock_package_show.call_args_list[0][0][0].get("use_cache") is False
 
 
 @pytest.mark.ckan_config("ckan.plugins", "image_view text_view resource_proxy")
