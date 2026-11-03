@@ -1590,6 +1590,58 @@ class TestDatastoreSQLFunctional(object):
 
     @pytest.mark.ckan_config("ckan.plugins", "datastore")
     @pytest.mark.usefixtures("clean_datastore", "with_plugins")
+    def test_allowed_cast(self):
+        resource = factories.Resource()
+        data = {
+            "resource_id": resource["id"],
+            "force": True,
+            "records": [{"author": "bob"}, {"author": "jane"}],
+        }
+        helpers.call_action("datastore_create", **data)
+
+        sql = 'SELECT count(*) from "{}"'.format(
+            resource["id"]
+        )
+        helpers.call_action("datastore_search_sql", sql=sql)
+
+        sql = 'SELECT author::text from "{}"'.format(
+            resource["id"]
+        )
+        helpers.call_action("datastore_search_sql", sql=sql)
+
+
+    @pytest.mark.ckan_config("ckan.plugins", "datastore")
+    @pytest.mark.usefixtures("clean_datastore", "with_plugins")
+    def test_nested_disallowed_cast(self):
+        resource = factories.Resource()
+        data = {
+            "resource_id": resource["id"],
+            "force": True,
+            "records": [{"author": "bob"}, {"author": "jane"}],
+        }
+        helpers.call_action("datastore_create", **data)
+
+        sql = 'SELECT count(*) from "{}"'.format(
+            resource["id"]
+        )
+        helpers.call_action("datastore_search_sql", sql=sql)
+
+        # nested, outer also disallowed
+        sql = '''SELECT 'postgres'::regclass::oid from "{}"'''.format(
+            resource["id"]
+        )
+        with pytest.raises(logic.ValidationError):
+            helpers.call_action("datastore_search_sql", sql=sql)
+        # nested, outer allowed
+        sql = '''SELECT 'postgres'::regclass::text from "{}"'''.format(
+            resource["id"]
+        )
+        with pytest.raises(logic.ValidationError):
+            helpers.call_action("datastore_search_sql", sql=sql)
+
+
+    @pytest.mark.ckan_config("ckan.plugins", "datastore")
+    @pytest.mark.usefixtures("clean_datastore", "with_plugins")
     def test_invalid_statement(self):
         sql = "SELECT ** FROM foobar"
         with pytest.raises(
