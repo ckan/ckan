@@ -1845,6 +1845,34 @@ class TestDatastoreSQLFunctional(object):
 
     @pytest.mark.ckan_config("ckan.plugins", "datastore")
     @pytest.mark.usefixtures("clean_datastore", "with_plugins")
+    @pytest.mark.parametrize("valfunc", [
+        "current_role",
+        "current_user",
+        "user",
+        "session_user",
+        "current_catalog",
+        "current_schema",
+    ])
+    def test_disallowed_value_function(self, valfunc):
+        sql = f"select {valfunc}"
+        with pytest.raises(logic.ValidationError):
+            helpers.call_action("datastore_search_sql", sql=sql)
+
+
+    @pytest.mark.ckan_config("ckan.plugins", "datastore")
+    @pytest.mark.usefixtures("clean_datastore", "with_plugins")
+    @pytest.mark.parametrize("valfunc", [
+        "CURRENT_TIMESTAMP",
+        "CURRENT_TIME",
+        "LOCALTIMESTAMP",
+    ])
+    def test_allowed_value_function(self, valfunc):
+        sql = f"select {valfunc}"
+        helpers.call_action("datastore_search_sql", sql=sql)
+
+
+    @pytest.mark.ckan_config("ckan.plugins", "datastore")
+    @pytest.mark.usefixtures("clean_datastore", "with_plugins")
     def test_invalid_statement(self):
         sql = "SELECT ** FROM foobar"
         with pytest.raises(
