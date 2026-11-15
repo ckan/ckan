@@ -20,6 +20,14 @@ FileData: TypeAlias = fk.FileData
 
 log = logging.getLogger(__name__)
 
+# Uploads are user-controlled content served from the site's own origin. The
+# `sandbox` directive renders the document in an opaque origin, so any script
+# it runs cannot reach the session, the CSRF token or the DOM of the site.
+UNTRUSTED_CONTENT_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "sandbox allow-scripts allow-downloads",
+}
+
 
 def is_supported_type(content_type: str | None, supported: list[str]) -> bool:
     """Check whether content_type matches supported types.
@@ -333,6 +341,8 @@ class Storage(fk.Storage):
 
         if "location" in resp.headers:
             return resp
+
+        resp.headers.update(UNTRUSTED_CONTENT_HEADERS)
 
         if "content-type" not in resp.headers:
             resp.headers["content-type"] = data.content_type
