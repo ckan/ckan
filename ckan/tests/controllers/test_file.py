@@ -56,6 +56,33 @@ class TestDownload:
         resp = app.get(f"/file/download/{file['id']}")
         assert file["name"] in resp.headers["content-disposition"]
 
+    def test_download_is_sandboxed(
+        self,
+        file_factory: types.TestFactory,
+        app: types.FixtureApp,
+        tmpdir: Any,
+        reset_storages: types.FixtureResetStorages,
+        ckan_config: types.FixtureCkanConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        name = ckan_config["ckan.files.default_storages.default"]
+        monkeypatch.setitem(ckan_config, f"ckan.files.storage.{name}.type", "ckan:fs")
+        monkeypatch.setitem(ckan_config, f"ckan.files.storage.{name}.path", str(tmpdir))
+        reset_storages()
+
+        file = file_factory(
+            upload=b"<script>alert(document.domain)</script>", name="page.html"
+        )
+
+        app.set_session_user(file["owner_id"])
+        resp = app.get(f"/file/download/{file['id']}")
+
+        assert resp.headers["Content-Type"].startswith("text/html")
+        csp = resp.headers["Content-Security-Policy"].split()
+        assert "sandbox" in csp
+        assert "allow-same-origin" not in csp
+        assert resp.headers["X-Content-Type-Options"] == "nosniff"
+
 
 class TestPublicDownload:
     @pytest.mark.ckan_config(
