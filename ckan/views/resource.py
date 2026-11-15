@@ -200,6 +200,19 @@ def download(package_type: str,
             resp = flask.send_file(filepath, download_name=filename)
             if mimetype:
                 resp.headers['Content-Type'] = mimetype
+
+        # Uploaded resources are user-controlled content served from the
+        # site's own origin. Stop the browser from sniffing a type other
+        # than the one we declare, and put the response in an opaque
+        # origin so that any script it runs cannot reach the session, the
+        # CSRF token or the DOM of the site. The `sandbox` directive still
+        # renders the document, so resource views that embed this URL keep
+        # working; `allow-downloads` keeps the download button working.
+        resp.headers['X-Content-Type-Options'] = 'nosniff'
+        resp.headers['Content-Security-Policy'] = (
+            'sandbox allow-scripts allow-downloads'
+        )
+
         signals.resource_download.send(resource_id)
         return resp
 
