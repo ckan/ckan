@@ -958,9 +958,10 @@ class TestDatastoreSearchLegacyTests(object):
         headers = {"Authorization": self.normal_user_token}
         res = app.post(
             "/api/action/datastore_search", json=data, headers=headers,
+            status=404,
         )
         res_dict = json.loads(res.data)
-        assert res_dict["success"] is True
+        assert res_dict["success"] is False
 
     @pytest.mark.ckan_config("ckan.plugins", "datastore")
     @pytest.mark.usefixtures("clean_datastore", "with_plugins")
@@ -2326,6 +2327,7 @@ def test_search_caches_record_count():
 
 
 @pytest.mark.ckan_config("ckan.plugins", "datastore")
+@pytest.mark.ckan_config("ckan.datastore.public_table_search", ["_table_metadata"])
 @pytest.mark.usefixtures("with_plugins", "with_request_context")
 def test_search_table_metadata():
     resource = factories.Resource(url_type="datastore")
