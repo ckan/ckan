@@ -299,11 +299,6 @@ to get only the first 10 matching datasets open this URL:
 
 http://demo.ckan.org/api/3/action/package_search?q=spending&rows=10
 
-When an action requires a list of strings as the value of a parameter, the
-value can be sent by giving the parameter multiple times in the URL:
-
-http://demo.ckan.org/api/3/action/term_translation_show?terms=russian&terms=romantic%20novel
-
 
 -------------
 JSONP support
@@ -536,12 +531,6 @@ ckan.logic.action.task_status
 =============================
 
 .. automodule:: ckan.logic.action.task_status
-   :members:
-
-ckan.logic.action.term_translation
-==================================
-
-.. automodule:: ckan.logic.action.term_translation
    :members:
 
 
