@@ -25,13 +25,6 @@ def package_list(context: Context, data_dict: DataDict) -> AuthResult:
 
 
 @logic.auth_allow_anonymous_access
-def current_package_list_with_resources(
-    context: Context, data_dict: DataDict
-) -> AuthResult:
-    return authz.is_authorized("package_list", context, data_dict)
-
-
-@logic.auth_allow_anonymous_access
 def license_list(context: Context, data_dict: DataDict) -> AuthResult:
     # Licenses list is visible by default
     return {"success": True}
