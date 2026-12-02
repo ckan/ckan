@@ -57,6 +57,62 @@ def isolated_database(tmp_path, request):
         admin.dispose()
 
 
+@pytest.mark.parametrize("table", ["package", "activity"])
+def test_init_refuses_existing_model_tables(isolated_database, table):
+    engine, run = isolated_database
+    with engine.begin() as conn:
+        conn.execute(sa.text(f"CREATE TABLE {table} (marker text)"))
+        conn.execute(sa.text(f"INSERT INTO {table} VALUES ('preserve')"))
+        conn.execute(sa.text(
+            "CREATE TABLE activity_alembic_version (version_num text)"
+        ))
+        conn.execute(sa.text(
+            "INSERT INTO activity_alembic_version VALUES ('old_plugin')"
+        ))
+
+    result = run(["activity"], "init", succeeds=False)
+    assert "Failed to create database from model" in result.stderr
+    assert table in result.stderr
+    assert set(sa.inspect(engine).get_table_names()) == {
+        table, "activity_alembic_version"
+    }
+    with engine.connect() as conn:
+        assert conn.execute(sa.text(
+            f"SELECT marker FROM {table}"
+        )).scalar_one() == "preserve"
+        assert conn.execute(sa.text(
+            "SELECT version_num FROM activity_alembic_version"
+        )).scalar_one() == "old_plugin"
+
+
+def test_init_succeeds_on_empty_database(isolated_database):
+    engine, run = isolated_database
+    run(["activity"], "init")
+    inspector = sa.inspect(engine)
+    assert inspector.has_table("package")
+    assert inspector.has_table("activity")
+    with engine.connect() as conn:
+        assert conn.execute(sa.text(
+            "SELECT version_num FROM alembic_version"
+        )).scalar_one()
+        assert conn.execute(sa.text(
+            "SELECT version_num FROM activity_alembic_version"
+        )).scalar_one()
+
+
+def test_init_allows_unrelated_tables(isolated_database):
+    engine, run = isolated_database
+    with engine.begin() as conn:
+        conn.execute(sa.text("CREATE TABLE unrelated (marker text)"))
+        conn.execute(sa.text("INSERT INTO unrelated VALUES ('preserve')"))
+    run(["activity"], "init")
+    with engine.connect() as conn:
+        assert conn.execute(sa.text("SELECT marker FROM unrelated")).scalar_one() == (
+            "preserve"
+        )
+    assert sa.inspect(engine).has_table("activity")
+
+
 @pytest.mark.parametrize("plugin", ["activity", "tracking"])
 @pytest.mark.parametrize("initial_command", ["init", "upgrade"])
 @pytest.mark.parametrize("initially_enabled", [True, False])
