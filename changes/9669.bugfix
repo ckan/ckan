@@ -1,0 +1,1 @@
+Creating an API token with the `expire_api_token` plugin and a huge expiration raised an `OverflowError`. It is now a validation error.

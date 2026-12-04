@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from typing import Any
-from ckan.types import Schema
+from ckan.types import (
+    Context, FlattenDataDict, FlattenErrorDict, FlattenKey, Schema
+)
 from ckan.common import CKANConfig
 from datetime import datetime, timedelta
 
@@ -14,6 +16,24 @@ from ckan.config.declaration import Declaration, Key
 
 def default_token_lifetime() -> int:
     return p.toolkit.config.get(u"expire_api_token.default_lifetime")
+
+
+def expiration_fits_in_a_date(key: FlattenKey, data: FlattenDataDict,
+                              errors: FlattenErrorDict,
+                              context: Context) -> None:
+    """Ensures that the expiration date of the token can be computed.
+    """
+    expires_in = data.get(("expires_in",))
+    unit = data.get(("unit",))
+    if not isinstance(expires_in, int) or not isinstance(unit, int):
+        # Already reported by the validators of each field
+        return
+    try:
+        datetime.utcnow() + timedelta(seconds=expires_in * unit)
+    except OverflowError:
+        errors[("expires_in",)].append(
+            p.toolkit._("The expiration date is too far in the future")
+        )
 
 
 class ExpireApiTokenPlugin(p.SingletonPlugin):
@@ -45,6 +65,7 @@ class ExpireApiTokenPlugin(p.SingletonPlugin):
             p.toolkit.get_validator(u"not_empty"),
             p.toolkit.get_validator(u"is_positive_integer"),
         ]
+        schema.setdefault("__after", []).append(expiration_fits_in_a_date)
         return schema
 
     def postprocess_api_token(self, data: dict[str, Any],
