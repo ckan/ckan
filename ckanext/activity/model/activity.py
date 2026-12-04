@@ -35,6 +35,10 @@ TActivityDetail = TypeVar("TActivityDetail", bound="ActivityDetail")
 QActivity: TypeAlias = "Query[Activity]"
 
 
+def now():
+    return datetime.datetime.utcnow()
+
+
 @meta.registry.mapped_as_dataclass(eq=False)
 class Activity(domain_object.DomainObject):
     __tablename__ = "activity"
@@ -61,7 +65,7 @@ class Activity(domain_object.DomainObject):
     )
 
     timestamp: Mapped[datetime.datetime | None] = mapped_column(
-        default_factory=datetime.datetime.utcnow
+        default_factory=now
     )
 
     @classmethod
