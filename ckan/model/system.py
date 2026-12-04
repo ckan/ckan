@@ -1,22 +1,21 @@
-# encoding: utf-8
-
-from typing import Optional
 import ckan.model.domain_object as domain_object
+from typing_extensions import override
 
 
 class System(domain_object.DomainObject):
+    name = "system"
 
-    name = u'system'
-
+    @override
     def __str__(self) -> str:
-        return u'<%s>' % self.__class__.__name__
+        return "<%s>" % self.__class__.__name__
 
+    @override
     def purge(self) -> None:
         pass
 
     @classmethod
-    def by_name(cls,
-                name: Optional[str],
-                autoflush: bool = True,
-                for_update: bool = False) -> Optional["System"]:
+    @override
+    def by_name(
+        cls, name: str | None, autoflush: bool = True, for_update: bool = False
+    ):
         return System()

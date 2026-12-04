@@ -1,66 +1,67 @@
-# encoding: utf-8
 from __future__ import annotations
 
 import copy
 import datetime
 from secrets import token_urlsafe
-from typing import Any, Optional
+from typing import Any
 
-from sqlalchemy import types, Column, Table, ForeignKey, orm
+import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.mutable import MutableDict
-from typing_extensions import Self
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from typing_extensions import Annotated, ClassVar
 
-from ckan.model import meta, User, DomainObject
 from ckan.common import config
+from ckan.model import DomainObject, User, meta
 
-__all__ = [u"ApiToken", u"api_token_table"]
+__all__ = ["ApiToken", "api_token_table"]
 
-Mapped = orm.Mapped
+text = Annotated[str, mapped_column(sa.UnicodeText)]
 
 
 def _make_token() -> str:
-    nbytes = config.get(u"api_token.nbytes")
+    nbytes = config.get("api_token.nbytes")
     return token_urlsafe(nbytes)
 
 
-api_token_table = Table(
-    u"api_token",
-    meta.metadata,
-    Column(u"id", types.UnicodeText, primary_key=True, default=_make_token),
-    Column(u"name", types.UnicodeText),
-    Column(u"user_id", types.UnicodeText, ForeignKey(u"user.id")),
-    Column(u"created_at", types.DateTime, default=datetime.datetime.utcnow),
-    Column(u"last_access", types.DateTime, nullable=True),
-    Column(u"plugin_extras", MutableDict.as_mutable(JSONB)),
-)
-
-
+@meta.registry.mapped_as_dataclass(eq=False)
 class ApiToken(DomainObject):
-    id: Mapped[str]
-    name: Mapped[str]
-    user_id: Mapped[Optional[str]]
-    created_at: Mapped[datetime.datetime]
-    last_access: Mapped[Optional[datetime.datetime]]
-    plugin_extras: Mapped[dict[str, Any]]
-    owner: Mapped[Optional[User]]
+    __table__: ClassVar[sa.Table]
+    __tablename__ = "api_token"
+    __table_args__ = (
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["user.id"], name="api_token_user_id_fkey"
+        ),
+    )
 
-    def __init__(
-            self, user_id: Optional[str] = None,
-            name: str = 'Unnamed') -> None:
-        self.id = _make_token()
-        self.user_id = user_id
-        self.name = name
+    user_id: Mapped[text | None] = mapped_column(default=None)
+    name: Mapped[text | None] = mapped_column(default="Unnamed")
+    id: Mapped[text] = mapped_column(primary_key=True, default_factory=_make_token)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        default_factory=datetime.datetime.utcnow, nullable=True
+    )
+    last_access: Mapped[datetime.datetime | None] = mapped_column(
+        nullable=True, default=None
+    )
+    plugin_extras: Mapped[dict[str, Any] | None] = mapped_column(
+        MutableDict.as_mutable(JSONB), default=None
+    )
+
+    owner: Mapped[User | None] = relationship(
+        back_populates="api_tokens",
+        init=False,
+        compare=False,
+    )
 
     @classmethod
-    def get(cls, id: Optional[str]) -> Optional[Self]:
+    def get(cls, id: str | None):
         if not id:
             return None
 
         return meta.Session.get(cls, id)
 
     @classmethod
-    def revoke(cls, id: Optional[str]) -> bool:
+    def revoke(cls, id: str | None) -> bool:
         token = cls.get(id)
         if token:
             meta.Session.delete(token)
@@ -81,13 +82,4 @@ class ApiToken(DomainObject):
             meta.Session.commit()
 
 
-meta.registry.map_imperatively(
-    ApiToken,
-    api_token_table,
-    properties={
-        u"owner": orm.relationship(
-            User, backref=orm.backref(u"api_tokens",
-                                      cascade=u"all, delete")
-        )
-    },
-)
+api_token_table = ApiToken.__table__

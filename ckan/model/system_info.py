@@ -1,56 +1,58 @@
-# encoding: utf-8
-
-'''
+"""
 The system_info table and SystemInfo mapped class store runtime-editable
 configuration options.
 
 For more details, check :doc:`maintaining/configuration`.
-'''
+"""
+from __future__ import annotations
 
-from typing import Any, Optional
-
-from sqlalchemy import types, Column, Table
-from sqlalchemy.orm import Mapped
+import sqlalchemy as sa
+from sqlalchemy import types
 from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.orm import Mapped, mapped_column
+from typing_extensions import Annotated, ClassVar
 
-
-import ckan.model.meta as meta
 import ckan.model.core as core
 import ckan.model.domain_object as domain_object
+import ckan.model.meta as meta
 
-__all__ = ['system_info_table', 'SystemInfo',
-           'get_system_info', 'set_system_info']
+__all__ = [
+    "system_info_table",
+    "SystemInfo",
+    "get_system_info",
+    "set_system_info",
+    "delete_system_info",
+]
 
-system_info_table = Table(
-    'system_info', meta.metadata,
-    Column('id', types.Integer(),  primary_key=True, nullable=False),
-    Column('key', types.Unicode(100), unique=True, nullable=False),
-    Column('value', types.UnicodeText),
-    Column('state', types.UnicodeText, default=core.State.ACTIVE,
-           nullable=False),
-)
-
-
-class SystemInfo(core.StatefulObjectMixin,
-                 domain_object.DomainObject):
-    id: Mapped[int]
-    key: Mapped[str]
-    value: Mapped[str]
-    state: Mapped[str]
-
-    def __init__(self, key: str, value: Any) -> None:
-
-        super(SystemInfo, self).__init__()
-
-        self.key = key
-        self.value = str(value)
+text = Annotated[str, mapped_column(types.UnicodeText)]
 
 
-meta.registry.map_imperatively(SystemInfo, system_info_table)
+@meta.registry.mapped_as_dataclass(eq=False)
+class SystemInfo(core.StatefulObjectMixin, domain_object.DomainObject):
+    __table__: ClassVar[sa.Table]
+    __tablename__ = "system_info"
+
+    key: Mapped[str] = mapped_column(
+        types.Unicode(100), unique=True, nullable=False, default=""
+    )
+    value: Mapped[text | None] = mapped_column(default=None)
+    state: Mapped[text] = mapped_column(
+        default=core.State.ACTIVE, nullable=False
+    )
+    id: Mapped[int] = mapped_column(
+        types.Integer(), primary_key=True, nullable=False, init=False
+    )
+
+    def __post_init__(self) -> None:
+        if self.value is not None:
+            self.value = str(self.value)
 
 
-def get_system_info(key: str, default: Optional[str]=None) -> Optional[str]:
-    ''' get data from system_info table '''
+system_info_table = SystemInfo.__table__
+
+
+def get_system_info(key: str, default: str | None = None):
+    """ get data from system_info table """
     try:
         obj = meta.Session.query(SystemInfo).filter_by(key=key).first()
         meta.Session.commit()
@@ -61,9 +63,8 @@ def get_system_info(key: str, default: Optional[str]=None) -> Optional[str]:
     return default
 
 
-
 def delete_system_info(key: str) -> None:
-    ''' delete data from system_info table '''
+    """ delete data from system_info table """
     obj = meta.Session.query(SystemInfo).filter_by(key=key).first()
     if obj:
         meta.Session.delete(obj)
@@ -71,7 +72,7 @@ def delete_system_info(key: str) -> None:
 
 
 def set_system_info(key: str, value: str) -> bool:
-    ''' save data in the system_info table '''
+    """ save data in the system_info table """
     obj = None
     obj = meta.Session.query(SystemInfo).filter_by(key=key).first()
     if obj and obj.value == str(value):
