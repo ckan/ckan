@@ -18,6 +18,10 @@ def default_token_lifetime() -> int:
     return p.toolkit.config.get(u"expire_api_token.default_lifetime")
 
 
+def expiration_date(seconds: int) -> datetime:
+    return datetime.utcnow() + timedelta(seconds=seconds)
+
+
 def expiration_fits_in_a_date(key: FlattenKey, data: FlattenDataDict,
                               errors: FlattenErrorDict,
                               context: Context) -> None:
@@ -29,7 +33,7 @@ def expiration_fits_in_a_date(key: FlattenKey, data: FlattenDataDict,
         # Already reported by the validators of each field
         return
     try:
-        datetime.utcnow() + timedelta(seconds=expires_in * unit)
+        expiration_date(expires_in * unit)
     except OverflowError:
         errors[("expires_in",)].append(
             p.toolkit._("The expiration date is too far in the future")
@@ -65,7 +69,9 @@ class ExpireApiTokenPlugin(p.SingletonPlugin):
             p.toolkit.get_validator(u"not_empty"),
             p.toolkit.get_validator(u"is_positive_integer"),
         ]
-        schema.setdefault("__after", []).append(expiration_fits_in_a_date)
+        after = schema.setdefault("__after", [])
+        assert isinstance(after, list)
+        after.append(expiration_fits_in_a_date)
         return schema
 
     def postprocess_api_token(self, data: dict[str, Any],
@@ -73,7 +79,7 @@ class ExpireApiTokenPlugin(p.SingletonPlugin):
         seconds = data_dict.get(u"expires_in", 0) * data_dict.get(u"unit", 0)
         if not seconds:
             seconds = default_token_lifetime()
-        expire_at = datetime.utcnow() + timedelta(seconds=seconds)
+        expire_at = expiration_date(seconds)
         data[u"exp"] = api_token.into_seconds(
             expire_at
         )
