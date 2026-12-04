@@ -38,7 +38,8 @@ class ApiToken(DomainObject):
     name: Mapped[text | None] = mapped_column(default="Unnamed")
     id: Mapped[text] = mapped_column(primary_key=True, default_factory=_make_token)
     created_at: Mapped[datetime.datetime] = mapped_column(
-        default_factory=datetime.datetime.utcnow, nullable=True
+        default=None,
+        insert_default=datetime.datetime.utcnow, nullable=True
     )
     last_access: Mapped[datetime.datetime | None] = mapped_column(
         nullable=True, default=None

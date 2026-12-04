@@ -124,7 +124,8 @@ class Package(core.StatefulObjectMixin, domain_object.DomainObject):
     metadata_created: Mapped[datetime.datetime] = mapped_column(
         types.DateTime,
         nullable=True,
-        default_factory=datetime.datetime.utcnow,
+        default=None,
+        insert_default=datetime.datetime.utcnow,
     )
     metadata_modified: Mapped[datetime.datetime] = mapped_column(
         types.DateTime,
