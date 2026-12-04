@@ -1,11 +1,10 @@
-# encoding: utf-8
 from __future__ import annotations
 
 import datetime
 from typing import Any, Iterable, Optional, Type, TypeVar, Union, List, Tuple
 from typing_extensions import TypeAlias
 
-from sqlalchemy.orm import relationship, backref, Mapped
+from sqlalchemy.orm import relationship, backref, Mapped, mapped_column
 from sqlalchemy import (
     types,
     Column,
@@ -16,7 +15,6 @@ from sqlalchemy import (
     select,
     literal,
     Index,
-    Table,
 )
 
 from ckan.common import config
@@ -37,51 +35,34 @@ TActivityDetail = TypeVar("TActivityDetail", bound="ActivityDetail")
 QActivity: TypeAlias = "Query[Activity]"
 
 
-class Activity(domain_object.DomainObject, BaseModel):
-    __table__ = Table(
-        "activity",
-        BaseModel.metadata,
-        Column("id", types.UnicodeText, primary_key=True, default=_types.make_uuid),
-        Column("timestamp", types.DateTime),
-        Column("user_id", types.UnicodeText),
-        Column("object_id", types.UnicodeText),
-        Column("activity_type", types.UnicodeText),
-        Column("data", _types.JsonDictType),
-        Column("permission_labels", types.ARRAY(types.Text)),
-    )
-
+@meta.registry.mapped_as_dataclass(eq=False)
+class Activity(domain_object.DomainObject):
+    __tablename__ = "activity"
     # the line below handles cases when activity table was already loaded into
     # metadata state(via stats extension). Can be removed if stats stop using
     # Table object.
-    __table_args__ = {"extend_existing": True}
+    __table_args__ = (
+        Index('idx_activity_user_id', 'user_id', 'timestamp'),
+        Index('idx_activity_object_id', 'object_id', 'timestamp'),
+        {"extend_existing": True},
+    )
 
-    id: Mapped[str]
+    user_id: Mapped[str | None] = mapped_column(types.UnicodeText, default=None)
+    object_id: Mapped[str | None] = mapped_column(types.UnicodeText, default=None)
+    activity_type: Mapped[str | None] = mapped_column(types.UnicodeText, default=None)
+    data: Mapped[dict[str, Any] | None] = mapped_column(
+        _types.JsonDictType, default=None, insert_default=dict
+    )
+    permission_labels: Mapped[list[str] | None] = mapped_column(
+        types.ARRAY(types.Text), default=None
+    )
+    id: Mapped[str] = mapped_column(
+        types.UnicodeText, primary_key=True, default_factory=_types.make_uuid
+    )
 
-    timestamp: Mapped[datetime.datetime]
-    user_id: Mapped[Optional[str]]
-    object_id: Mapped[Optional[str]]
-    activity_type: Mapped[Optional[str]]
-    data: Mapped[dict[str, Any]]
-    permission_labels: Mapped[Optional[list[str]]]
-
-    def __init__(
-        self,
-        user_id: str,
-        object_id: str,
-        activity_type: str,
-        data: Optional[dict[str, Any]] = None,
-        permission_labels: Optional[list[str]] = None
-    ) -> None:
-        self.id = _types.make_uuid()
-        self.timestamp = datetime.datetime.utcnow()
-        self.user_id = user_id
-        self.object_id = object_id
-        self.activity_type = activity_type
-        self.permission_labels = permission_labels
-        if data is None:
-            self.data = {}
-        else:
-            self.data = data
+    timestamp: Mapped[datetime.datetime | None] = mapped_column(
+        default_factory=datetime.datetime.utcnow
+    )
 
     @classmethod
     def get(cls, id: str) -> Optional["Activity"]:
@@ -161,12 +142,6 @@ class Activity(domain_object.DomainObject, BaseModel):
             },
             permission_labels
         )
-
-
-Index('idx_activity_user_id',
-      Activity.__table__.c.user_id, Activity.__table__.c.timestamp)
-Index('idx_activity_object_id',
-      Activity.__table__.c.object_id, Activity.__table__.c.timestamp)
 
 
 def activity_dictize(activity: Activity, context: Context) -> dict[str, Any]:

@@ -45,7 +45,7 @@ class DebugMixin:
         """Show model name and all the columns with their values.
         """
         output = u'<%s' % self.__class__.__name__
-        table: Any = orm.class_mapper(self.__class__).persist_selectable
+        table = orm.class_mapper(self.__class__).persist_selectable
         for col in table.c:
             try:
                 output += u' %s=%s' % (col.name, getattr(self, col.name))
