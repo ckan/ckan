@@ -406,57 +406,6 @@ def package_list(context: Context, data_dict: DataDict) -> ActionResult.PackageL
 
 
 @side_effect_free
-@logic.validate(schema_.default_package_list_schema)
-def current_package_list_with_resources(
-    context: Context, data_dict: DataDict
-) -> ActionResult.CurrentPackageListWithResources:
-    """Return a list of the site's packages and their resources.
-
-    The list is sorted most-recently-modified first.
-
-    :param limit: if given, the list of packages will be broken into pages of
-        at most ``limit`` packages per page and only one page will be returned
-        at a time (optional)
-    :type limit: int
-    :param offset: when ``limit`` is given, the offset to start
-        returning packages from
-    :type offset: int
-    :param page: when ``limit`` is given, which page to return,
-        Deprecated: use ``offset``
-    :type page: int
-
-    :rtype: list of dictionaries
-
-    """
-    limit = data_dict.get("limit")
-    offset = data_dict.get("offset", 0)
-    user = context["user"]
-
-    if "offset" not in data_dict and "page" in data_dict:
-        log.warning(
-            '"page" parameter is deprecated.  Use the "offset" parameter instead'
-        )
-        page = data_dict["page"]
-        if limit:
-            offset = (page - 1) * limit
-        else:
-            offset = 0
-
-    _check_access("current_package_list_with_resources", context, data_dict)
-
-    search = package_search(
-        context,
-        {
-            "q": "",
-            "rows": limit,
-            "start": offset,
-            "include_private": authz.is_sysadmin(user),
-        },
-    )
-    return search.get("results", [])
-
-
-@side_effect_free
 def package_collaborator_list(
     context: Context, data_dict: DataDict
 ) -> ActionResult.PackageCollaboratorList:
