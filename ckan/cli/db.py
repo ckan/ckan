@@ -43,10 +43,10 @@ def init(ctx: click.Context):
 
 @db.command()
 def create_from_model():
-    """Initialize database from the models, plugins included.
+    """Initialize an empty database from the models, plugins included.
     """
     try:
-        model.repo.create_db()
+        model.repo.create_db(checkfirst=False)
         model.repo.stamp_alembic_head()
         model.User.ensure_site_user()
 

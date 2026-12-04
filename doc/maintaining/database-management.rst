@@ -16,11 +16,26 @@ Initialization
 --------------
 
 Before you can run CKAN for the first time, you need to run ``db init`` to
-initialize your database:
+initialize an **empty** database. Configure the plugins you want to use
+before running it:
 
 .. parsed-literal::
 
     ckan -c |ckan.ini| db init
+
+``db init`` (also available as ``db create-from-model``) creates tables
+from the currently loaded models and marks core and enabled plugin migrations
+as applied. It does not run migration scripts or their data migrations.
+Extensions must load their models when enabled and provide any other required
+initialization separately. Because plugin migrations are stamped, a later
+``db upgrade`` will not run their data migrations or create migration-only
+tables. If an extension depends on those operations for a new installation,
+follow its initialization instructions or use ``db upgrade`` on the empty
+database instead.
+
+Do not use ``db init`` to upgrade an existing database or to enable a plugin
+later: it can mark unapplied migrations as complete without applying them.
+Use :ref:`db upgrade <db upgrade>` instead.
 
 If you forget to do this you'll see this error message in your web browser:
 
@@ -151,10 +166,6 @@ Upgrading
     You should :ref:`create a backup of your database <db dumping and loading>`
     before upgrading it.
 
-    To avoid problems during the database upgrade, comment out any plugins
-    that you have enabled in your ini file. You can uncomment them again when
-    the upgrade finishes.
-
 If you are upgrading to a new CKAN :ref:`major release <releases>` update your
 CKAN database's schema using the ``ckan db upgrade`` command:
 
@@ -165,3 +176,15 @@ CKAN database's schema using the ``ckan db upgrade`` command:
 This command applies all CKAN core migrations and all unapplied migrations from
 enabled plugins. ``--skip-core`` and ``--skip-plugins`` flags can be used to
 run either only core migration, or only migrations from enabled plugins.
+
+When enabling a plugin on an existing installation, add it to
+``ckan.plugins`` and run ``ckan db upgrade`` before using it. To apply only
+that plugin's migrations, use ``ckan db upgrade -p PLUGIN_NAME``; ensure core
+has already been upgraded. Follow the plugin's documentation for any additional
+setup. If plugins must be disabled during a core upgrade, re-enable them and
+run ``ckan db upgrade`` again to apply their pending migrations.
+
+Disabling a plugin does not remove its tables, data, or migration version.
+After re-enabling it, run ``ckan db upgrade`` to apply migrations introduced
+while it was disabled. Do not downgrade or drop its tables unless you intend
+to remove its data and have followed the plugin's removal instructions.

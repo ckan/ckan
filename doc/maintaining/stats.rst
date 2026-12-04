@@ -29,10 +29,15 @@ and graphs with statistics about your site, including:
 Enabling the Stats Extension
 ============================
 
-To enable the stats extensions add ``stats`` to the :ref:`ckan.plugins` option
-in your CKAN config file, for example::
+To enable the stats extension add ``activity`` and ``stats`` to the
+:ref:`ckan.plugins` option in your CKAN config file, for example::
 
-  ckan.plugins = stats
+  ckan.plugins = activity stats
+
+Stats uses the activity table. On a new installation initialize the database
+after enabling both plugins. On an existing installation run
+``ckan db upgrade`` after enabling them. See :ref:`database management` for
+details.
 
 Viewing the Statistics
 ======================
