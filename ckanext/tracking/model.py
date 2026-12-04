@@ -92,7 +92,11 @@ class TrackingSummary(domain_object.DomainObject):
     recent_views: Mapped[int] = mapped_column(
         types.Integer, nullable=False, server_default="0"
     )
-    tracking_date: Mapped[datetime.datetime | None] = mapped_column(types.Date)
+    tracking_date: Mapped[datetime.date] = mapped_column(
+        types.Date,
+        nullable=True,
+        default_factory=datetime.date.today
+    )
 
     @classmethod
     def get(cls, **kw: Any) -> TrackingSummary | None:

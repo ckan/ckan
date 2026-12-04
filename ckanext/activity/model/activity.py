@@ -54,8 +54,8 @@ class Activity(domain_object.DomainObject):
     user_id: Mapped[str | None] = mapped_column(types.UnicodeText, default=None)
     object_id: Mapped[str | None] = mapped_column(types.UnicodeText, default=None)
     activity_type: Mapped[str | None] = mapped_column(types.UnicodeText, default=None)
-    data: Mapped[dict[str, Any] | None] = mapped_column(
-        _types.JsonDictType, default=None, insert_default=dict
+    data: Mapped[dict[str, Any]] = mapped_column(
+        _types.JsonDictType, default=None, insert_default=dict, nullable=True
     )
     permission_labels: Mapped[list[str] | None] = mapped_column(
         types.ARRAY(types.Text), default=None
