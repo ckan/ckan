@@ -16,11 +16,6 @@
  limitations under the License.
 -->
 
-<!--
-     NB Please copy changes to this file into the multilingual schema:
-        ckanext/multilingual/solr/schema.xml
--->
-
 <!-- We update the version when there is a backward-incompatible change to this
 schema. We used to use the `version` attribute for this but this is an internal
 attribute that should not be used so starting from CKAN 2.10 we use the `name`

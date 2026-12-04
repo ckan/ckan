@@ -1,0 +1,3 @@
+Remove the multilingual plugins and extension, and the term translation actions and model.
+Consider using ckanext-fluent and ckanext-scheming for multilingual metadata and static
+translations in a theme extension for custom labels.

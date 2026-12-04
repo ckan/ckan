@@ -138,8 +138,6 @@ def read(id: str) -> Union[Response, str]:
         u'include_datasets': True,
         u'include_num_followers': True
     }
-    # FIXME: line 331 in multilingual plugins expects facets to be defined.
-    # any ideas?
     g.fields = []
 
     extra_vars = _extra_template_variables(context, data_dict)
@@ -168,8 +166,6 @@ def read_organizations(id: str) -> Union[Response, str]:
         u'include_datasets': False,
         u'include_num_followers': True
     }
-    # FIXME: line 331 in multilingual plugins expects facets to be defined.
-    # any ideas?
     g.fields = []
 
     extra_vars = _extra_template_variables(context, data_dict)
@@ -188,8 +184,6 @@ def read_groups(id: str) -> Union[Response, str]:
         u'include_datasets': False,
         u'include_num_followers': True
     }
-    # FIXME: line 331 in multilingual plugins expects facets to be defined.
-    # any ideas?
 
     extra_vars = _extra_template_variables(context, data_dict)
     return base.render(u'user/read_groups.html', extra_vars)

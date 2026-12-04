@@ -26,6 +26,5 @@ installing, upgrading and configuring CKAN and its features and extensions.
    background-tasks
    email-notifications
    tracking
-   multilingual
    stats
    configuration

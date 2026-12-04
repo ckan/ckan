@@ -107,7 +107,6 @@ def _create_package_activity(
         # viewing the past packages from the activity feed.
         dictized_package = tk.get_action("package_show")(
             {
-                # avoid ckanext-multilingual translating it
                 "for_view": False,
                 "ignore_auth": True,
             },
