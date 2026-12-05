@@ -40,7 +40,7 @@ def text_traceback() -> str:
     return "".join(traceback.format_exception(*sys.exc_info()))
 
 
-SUPPORTED_SCHEMA_VERSIONS = ['2.8', '2.9', '2.10', '2.11']
+SUPPORTED_SCHEMA_VERSIONS = ['2.8', '2.9', '2.10', '2.11', '2.12']
 
 DEFAULT_OPTIONS = {
     'limit': 20,
@@ -128,9 +128,9 @@ def rebuild(package_id: Optional[str] = None,
     '''
         Rebuilds the search index.
 
-        If a dataset id is provided, only this dataset will be reindexed.
-        When reindexing all datasets, if only_missing is True, only the
-        datasets not already indexed will be processed. If force equals
+        If a package id is provided, only this package will be reindexed.
+        When reindexing all packages, if only_missing is True, only the
+        packages not already indexed will be processed. If force equals
         True, if an exception is found, the exception will be logged, but
         the process will carry on.
     '''

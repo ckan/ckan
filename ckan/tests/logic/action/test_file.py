@@ -9,18 +9,16 @@ import sqlalchemy as sa
 from faker import Faker
 from werkzeug.datastructures import FileStorage
 
-import ckan.model as model
 import ckan.plugins.toolkit as tk
-from ckan import types
+from ckan import model, types
 from ckan.lib import files
+from ckan.logic.action.file import _file_search
 from ckan.tests.factories import fake
 from ckan.tests.helpers import call_action
-from ckan.logic.action.file import _file_search
 
 call_action: Any
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestFileCreate:
     def test_unknown_storage(self, file_factory: types.TestFactory, faker: Faker):
         """Unknown storage produces an error."""
@@ -36,12 +34,12 @@ class TestFileCreate:
             file_factory()
 
     def test_name_explicit(self, file_factory: types.TestFactory):
-        """Name can be overriden even when upload contains filename."""
-        name = fake.unique.file_name()
+        """Name can be overridden even when upload contains filename."""
+        name = fake.unique.file_name().capitalize()
         ignored_name = fake.unique.file_name()
         upload = FileStorage(io.BytesIO(fake.binary(100)), ignored_name)
         result = file_factory(name=name, upload=upload)
-        assert result["location"] == name
+        assert result["location"] == name.lower()
 
     def test_missing_name(self, file_factory: types.TestFactory, faker: Faker):
         """If upload does not have filename, explicit name is required."""
@@ -50,32 +48,32 @@ class TestFileCreate:
 
     def test_name_deduced_from_file(self, file_factory: types.TestFactory):
         """If upload contains filename, explicit name is not required."""
-        name = fake.unique.file_name()
+        name = fake.unique.file_name().capitalize()
         upload = FileStorage(io.BytesIO(fake.binary(100)), name)
         result = file_factory(upload=upload, name=None)
-        assert result["location"] == name
+        assert result["location"] == name.lower()
 
     def test_name_secured(self, file_factory: types.TestFactory):
         """Filename is sanitized even without location transformers."""
-        bad_name = fake.unique.file_path()
+        bad_name = fake.unique.file_path().capitalize()
         good_name = bad_name.rsplit("/", 1)[-1]
 
         result = file_factory(name=bad_name)
-        assert result["location"] == good_name
+        assert result["location"] == good_name.lower()
 
     @pytest.mark.ckan_config(
         "ckan.files.storage.test.location_transformers", ["uuid4_prefix"]
     )
     def test_location_transformed(self, file_factory: types.TestFactory):
         """Location transformers are applied to the location."""
-        name = fake.unique.file_name()
+        name = fake.unique.file_name().upper()
         result = file_factory(name=name)
 
         prefix = result["location"][: -len(name)]
         assert uuid.UUID(prefix)
 
         suffix = result["location"][-len(name) :]
-        assert suffix == name
+        assert suffix == name.lower()
 
     def test_existing(self, file: dict[str, Any], file_factory: types.TestFactory):
         """Existing file reported via validation error."""
@@ -93,7 +91,6 @@ class TestFileCreate:
         assert file["owner_type"] == "user"
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestFileRegister:
     def test_unknown_storage(self, faker: Faker):
         """Unknown storage produces an error."""
@@ -217,7 +214,6 @@ class TestFileSearch:
         assert result["results"] == [big]
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestFileDelete:
     def test_delete_non_existing(self, faker: Faker):
         """Attempt to remove non-existing file causes an error."""
@@ -253,7 +249,6 @@ class TestFileDelete:
         assert not existing
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestFileShow:
     def test_show_missing(self, faker: Faker):
         """Attempt to show non-existing file causes an error."""
@@ -266,7 +261,6 @@ class TestFileShow:
         assert result == file
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestFileRename:
     def test_rename_missing(self, faker: Faker):
         """Attempt to rename non-existing file causes an error."""
@@ -275,10 +269,10 @@ class TestFileRename:
 
     def test_rename_real(self, faker: Faker, file: dict[str, Any]):
         """Real file can be renamed."""
-        name = faker.file_name()
+        name = faker.file_name().capitalize()
         result = call_action("file_rename", id=file["id"], name=name)
 
-        assert result["name"] == name
+        assert result["name"] == name.lower()
         assert result["location"] == file["location"]
         assert result["id"] == file["id"]
 
@@ -292,7 +286,6 @@ class TestFileRename:
         assert result["name"] == good_name
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestFilePin:
     def test_pin_missing(self, faker: Faker):
         """Attempt to pin non-existing file causes an error."""
@@ -311,7 +304,6 @@ class TestFilePin:
         assert result["pinned"]
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestFileUnpin:
     def test_unpin_missing(self, faker: Faker):
         """Attempt to unpin non-existing file causes an error."""
@@ -330,7 +322,6 @@ class TestFileUnpin:
         assert not result["pinned"]
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestFileOwnershipTransfer:
     def test_transfer_missing(self, faker: Faker):
         """Attempt to transfer non-existing file causes an error."""
@@ -396,7 +387,7 @@ class TestFileOwnershipTransfer:
     def test_transfer_unowned(
         self, faker: Faker, file_factory: types.TestFactory[model.File]
     ):
-        """Unowned file can be transfered without additional conditions."""
+        """Unowned file can be transferred without additional conditions."""
         file = file_factory.model(user="")
         assert not file.owner
 
@@ -449,7 +440,6 @@ class TestFileOwnershipTransfer:
         assert file.owner
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestFileOwnerScan:
     def test_filter_by_owner(
         self, file_factory: types.TestFactory, faker: Faker, user: dict[str, Any]

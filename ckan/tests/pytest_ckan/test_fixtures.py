@@ -130,6 +130,7 @@ class TestClassLevelConfig(object):
         assert ckan_config[u"some.new.config"] == u"exists"
 
 
+@pytest.mark.usefixtures("clean_db")
 class TestCreateWithUpload(object):
 
     def test_create_organization(self, create_with_upload, ckan_config, faker):
@@ -175,11 +176,6 @@ class TestMigrateDbFor(object):
         inspector = inspect(model.Session.bind)
         assert inspector.has_table("example_database_migrations_x")
         assert inspector.has_table("example_database_migrations_y")
-
-
-@pytest.mark.usefixtures("non_clean_db")
-def test_non_clean_db_does_not_fail(package_factory):
-    assert package_factory()
 
 
 class TestRedisFixtures:
@@ -239,7 +235,6 @@ def test_clean_db_does_not_break_with_custom_models(_n):
     pass
 
 
-@pytest.mark.usefixtures("non_clean_db")
 def test_app_with_user(app, user):
     """Smoke testing of flask-login authentication."""
 
