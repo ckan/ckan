@@ -200,6 +200,7 @@ jobs:
         if: matrix.split == 1
         run: |
           set -ex
+          ckan -c test-core-ci.ini db clean --yes
           ckan -c test-core-ci.ini db upgrade
           ckan -c test-core-ci.ini db check
 
