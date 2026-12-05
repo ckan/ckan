@@ -128,7 +128,7 @@ def ajax(resource_view_id: str):
                 'language': u'simple',
                 "offset": offset,
                 "limit": limit,
-                "sort": u', '.join(sort_list),
+                "sort": sort_list,
                 "filters": filters,
                 "total_estimation_threshold": ESTIMATION_THRESHOLD,
             }
