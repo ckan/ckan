@@ -76,7 +76,7 @@ class Package(core.StatefulObjectMixin, domain_object.DomainObject):
         Index("idx_pkg_suname", sa.func.upper(sa.text("name::text")), "state"),
         Index("idx_pkg_uname", sa.func.upper(sa.text("name::text"))),
         Index("idx_pkg_stitle", "title", "state"),
-        # Index("idx_package_creator_user_id", "creator_user_id"),
+        Index("idx_package_creator_user_id", "creator_user_id"),
     )
 
     id: Mapped[text] = mapped_column(
