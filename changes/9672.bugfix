@@ -1,0 +1,1 @@
+Fix sorting ``datatables_view`` by columns with commas in their names.
