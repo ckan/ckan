@@ -1,47 +1,49 @@
-# encoding: utf-8
 from __future__ import annotations
 
-from typing import Any, Collection, Optional
-
+from typing import Any, Annotated, ClassVar
+from collections.abc import Collection
 import sqlalchemy as sa
-from sqlalchemy.orm import Mapped
-from typing_extensions import Self
+from sqlalchemy.orm import Mapped, mapped_column
 
+
+import ckan.model.domain_object as domain_object
 import ckan.model.meta as meta
 import ckan.model.types as _types
-import ckan.model.domain_object as domain_object
 
-__all__ = ['ResourceView', 'resource_view_table']
+__all__ = ["ResourceView", "resource_view_table"]
 
-
-resource_view_table = sa.Table(
-    'resource_view', meta.metadata,
-    sa.Column('id', sa.types.UnicodeText, primary_key=True,
-              default=_types.make_uuid),
-    sa.Column('resource_id', sa.types.UnicodeText,
-              sa.ForeignKey('resource.id',
-                            onupdate='CASCADE', ondelete='CASCADE')),
-    sa.Column('title', sa.types.UnicodeText, nullable=True),
-    sa.Column('description', sa.types.UnicodeText, nullable=True),
-    sa.Column('view_type', sa.types.UnicodeText, nullable=False),
-    sa.Column('order', sa.types.Integer, nullable=False),
-    sa.Column('config', _types.JsonDictType),
-    sa.Index('idx_view_resource_id', 'resource_id'),
-)
+text = Annotated[str, mapped_column(sa.types.UnicodeText)]
 
 
+@meta.registry.mapped_as_dataclass(eq=False)
 class ResourceView(domain_object.DomainObject):
-    id: Mapped[str]
-    resource_id: Mapped[str]
-    title: Mapped[Optional[str]]
-    description: Mapped[Optional[str]]
-    view_type: Mapped[str]
-    order: Mapped[int]
-    config: Mapped[dict[str, Any]]
+    __table__: ClassVar[sa.Table]
+    __tablename__ = "resource_view"
+    __table_args__ = (sa.Index("idx_view_resource_id", "resource_id"),)
+
+    id: Mapped[text] = mapped_column(
+        primary_key=True, default_factory=_types.make_uuid
+    )
+    resource_id: Mapped[text] = mapped_column(
+        sa.ForeignKey("resource.id", onupdate="CASCADE", ondelete="CASCADE"),
+        nullable=True,
+        default=None,
+    )
+    title: Mapped[text | None] = mapped_column(nullable=True, default=None)
+    description: Mapped[text | None] = mapped_column(
+        nullable=True, default=None
+    )
+    view_type: Mapped[text] = mapped_column(nullable=False, default=None)
+    order: Mapped[int] = mapped_column(
+        sa.types.Integer, nullable=False, default=0
+    )
+    config: Mapped[dict[str, Any]] = mapped_column(
+        _types.JsonDictType, nullable=True, default_factory=dict
+    )
 
     @classmethod
-    def get(cls, reference: str) -> Optional[Self]:
-        '''Returns a ResourceView object referenced by its id.'''
+    def get(cls, reference: str):
+        """Returns a ResourceView object referenced by its id."""
         if not reference:
             return None
 
@@ -50,37 +52,40 @@ class ResourceView(domain_object.DomainObject):
 
     @classmethod
     def get_columns(cls) -> list[str]:
-        return resource_view_table.columns.keys()
+        return list(cls.__table__.columns.keys())
 
     @classmethod
     def get_count_not_in_view_types(
-            cls, view_types: Collection[str]) -> list[sa.Row[tuple[str, int]]]:
-        '''Returns the count of ResourceView not in the view types list'''
+        cls, view_types: Collection[str]
+    ) -> list[sa.Row[tuple[str, int]]]:
+        """Returns the count of ResourceView not in the view types list"""
         view_type = cls.view_type
-        query = meta.Session.query(
-            view_type, sa.func.count(cls.id)).group_by(view_type).filter(
-                sa.not_(view_type.in_(view_types)))
+        query = (
+            meta.Session.query(view_type, sa.func.count(cls.id))
+            .group_by(view_type)
+            .filter(sa.not_(view_type.in_(view_types)))
+        )
 
         return query.all()
 
     @classmethod
     def delete_not_in_view_types(cls, view_types: Collection[str]) -> int:
-        '''Delete the Resource Views not in the received view types list'''
+        """Delete the Resource Views not in the received view types list"""
         query = meta.Session.query(cls).filter(
             sa.not_(cls.view_type.in_(view_types))
         )
 
-        return query.delete(synchronize_session='fetch')
+        return query.delete(synchronize_session="fetch")
 
     @classmethod
-    def delete_all(cls, view_types: Optional[Collection[str]] = None) -> int:
-        '''Delete all Resource Views, or all of a particular type'''
+    def delete_all(cls, view_types: Collection[str] | None = None) -> int:
+        """Delete all Resource Views, or all of a particular type"""
         query = meta.Session.query(cls)
 
         if view_types:
             query = query.filter(cls.view_type.in_(view_types))
 
-        return query.delete(synchronize_session='fetch')
+        return query.delete(synchronize_session="fetch")
 
 
-meta.registry.map_imperatively(ResourceView, resource_view_table)
+resource_view_table = ResourceView.__table__
