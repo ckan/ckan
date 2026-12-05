@@ -196,6 +196,13 @@ jobs:
         run: |
          ./test-infrastructure/init_environment.sh
 
+      - name: Check DB schema
+        if: matrix.split == 1
+        run: |
+          set -ex
+          ckan -c test-core-ci.ini db upgrade
+          ckan -c test-core-ci.ini db check
+
       # When running pytest, we write the new test durations using options
       # `--store-durations --clean-durations`.
       # Option `--clean-durations` is undocumented but you can check its implementation here:
