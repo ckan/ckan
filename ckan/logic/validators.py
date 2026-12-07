@@ -9,7 +9,7 @@ import mimetypes
 import string
 import json
 import uuid
-from typing import Any, Container, Optional, Union
+from typing import Any, Container, Optional, Union, Iterable
 from urllib.parse import urlparse
 
 from sqlalchemy.exc import NoResultFound
@@ -37,11 +37,11 @@ missing = df.missing
 
 def owner_org_validator(key: FlattenKey, data: FlattenDataDict,
                         errors: FlattenErrorDict, context: Context) -> Any:
-    """Validate organization for the dataset.
+    """Validate organization for the package.
 
     Depending on the settings and user's permissions, this validator checks
     whether organization is optional and ensures that specified organization
-    can be set as an owner of dataset.
+    can be set as an owner of package.
 
     """
     value = data.get(key)
@@ -82,7 +82,7 @@ def owner_org_validator(key: FlattenKey, data: FlattenDataDict,
     group_id = group.id
 
     if not package or (package and package.owner_org != group_id):
-        # This is a new dataset or we are changing the organization
+        # This is a new package or we are changing the organization
         if not context.get(u'ignore_auth', False) and (not user or not(
                 user.sysadmin or authz.has_user_permission_for_group_or_org(
                    group_id, user.name, 'create_dataset'))):
@@ -167,9 +167,11 @@ def boolean_validator(value: Any, context: Context) -> Any:
     '''
     if value is missing or value is None:
         return False
-    if isinstance(value, bool):
-        return value
-    if value.lower() in ['true', 'yes', 't', 'y', '1']:
+    if isinstance(value, (bool, int)):
+        return bool(value)
+    if isinstance(value, str) and value.lower() in [
+        'true', 'yes', 't', 'y', '1'
+    ]:
         return True
     return False
 
@@ -579,7 +581,7 @@ def ignore_not_sysadmin(key: FlattenKey, data: FlattenDataDict,
     if ignore_auth or (user and authz.is_sysadmin(user)):
         return
 
-    data.pop(key)
+    data.pop(key, None)
 
 
 def limit_sysadmin_update(key: FlattenKey, data: FlattenDataDict,
@@ -902,10 +904,10 @@ def datasets_with_no_organization_cannot_be_private(key: FlattenKey,
     check_passed = True
 
     if not dataset_id and private and not owner_org:
-        # When creating a dataset, enforce it directly
+        # When creating a package, enforce it directly
         check_passed = False
     elif dataset_id and private and not owner_org:
-        # Check if the dataset actually has an owner_org, even if not provided
+        # Check if the package actually has an owner_org, even if not provided
         try:
             dataset_dict = logic.get_action('package_show')({},
                             {'id': dataset_id})
@@ -1146,6 +1148,35 @@ def one_of(list_of_value: Container[Any]) -> Validator:
     return callable
 
 
+def one_of_or_boolean(list_of_value: Iterable[Any]) -> Validator:
+    """
+    Checks if the provided value is present in a list, is an empty string
+    or a boolean-appearing value including:
+    True, False, "true", "false", "t", "f", "y", "n", "1", "0", 1, 0
+    (these choices align with boolean_validator)
+
+    Boolean values are converted to True/False, empty strings or matching
+    values are returned as-is. Other values are treated as invalid.
+
+    Note: this validator is more strict than boolean_validator which
+    treats any unrecognized input as False.
+    """
+    def callable(value: Any):
+        if isinstance(value, (bool, int)):
+            return bool(value)
+        if value == "" or value in list_of_value:
+            return value
+        if isinstance(value, str):
+            if value.lower() in ['true', 'yes', 't', 'y', '1']:
+                return True
+            if value.lower() in ['false', 'no', 'f', 'n', '0']:
+                return False
+
+        raise Invalid(_('Value must be boolean or one of: %s') %
+            ', '.join(str(v) for v in list_of_value))
+    return callable
+
+
 def json_object(value: Any) -> Any:
     ''' Make sure value can be serialized as a JSON object'''
     if value is None or value == '':
@@ -1169,3 +1200,29 @@ def extras_valid_json(extras: Any, context: Context) -> Any:
             raise Invalid(_(u'Could not parse extra \'{name}\' as valid JSON').
                           format(name=extra))
     return extras
+
+
+def starts_with(*values: str):
+    """Returns a validator that checks if the value has one of specified prefixes.
+
+    .. code-block::
+
+        data, errors = tk.navl_validate(
+            {"input": "http://example.com"},
+            {"input": [starts_with("http://", "https://")]}
+        )
+        assert data == {"input": "http://example.com"}
+
+    """
+    def validator(value: Any):
+        if isinstance(value, str) and not value.startswith(values):
+            if len(values) == 1:
+                msg = _("Must start with {prefix}").format(prefix=values[0])
+            else:
+                msg = _("Must start with any of the prefixes: {prefixes}").format(
+                    prefixes=', '.join(values)
+                )
+            raise Invalid(msg)
+        return value
+
+    return validator

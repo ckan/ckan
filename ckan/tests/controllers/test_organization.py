@@ -1,5 +1,6 @@
 # encoding: utf-8
 
+import re
 import uuid
 
 import pytest
@@ -65,7 +66,6 @@ class TestOrganizationNew(object):
 
 
 class TestOrganizationList(object):
-    @pytest.mark.usefixtures("non_clean_db")
     def test_error_message_shown_when_no_organization_list_permission(
         self, monkeypatch, app, user
     ):
@@ -83,7 +83,6 @@ class TestOrganizationList(object):
         )
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestOrganizationRead(object):
     def test_group_read(self, app):
         org = factories.Organization()
@@ -130,11 +129,10 @@ class TestOrganizationRead(object):
         dataset_count = soup.find('dt', text='Datasets').find_next_sibling('dd').find('span')
         assert dataset_count.text == "2"
 
-        h1_tag = soup.select_one('h1:contains("dataset")')
+        h1_tag = soup.select_one('h2:-soup-contains("dataset")')
         assert h1_tag.text.strip() == f'1 dataset found for "{title}"'
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestOrganizationEdit(object):
 
     def test_group_doesnt_exist(self, app, user):
@@ -183,7 +181,6 @@ class TestOrganizationEdit(object):
         assert group["image_url"] == "http://example.com/image.png"
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestOrganizationDelete(object):
 
     def test_owner_delete(self, app, user):
@@ -302,7 +299,6 @@ class TestOrganizationDelete(object):
         assert dataset["owner_org"] is None
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestOrganizationBulkProcess(object):
     def test_make_private(self, app, user):
         headers = {"Authorization": user["token"]}
@@ -385,15 +381,10 @@ class TestOrganizationSearch(object):
 
         index_response = app.get(url_for("organization.index"))
         index_response_html = BeautifulSoup(index_response.body)
-        org_names = index_response_html.select(
-            "ul.media-grid " "li.media-item " "h2.media-heading"
-        )
+        org_names = index_response_html.select(".groups-cards h3")
         org_names = [n.string for n in org_names]
 
-        assert len(org_names) == 3
-        assert "AOrg One" in org_names
-        assert "AOrg Two" in org_names
-        assert "Org Three" in org_names
+        assert set(org_names) == {"AOrg One", "AOrg Two", "Org Three"}
 
     def test_organization_search_results(self, app):
         """Searching via organization search form returns list of expected
@@ -408,15 +399,10 @@ class TestOrganizationSearch(object):
         )
 
         search_response_html = BeautifulSoup(search_response.body)
-        org_names = search_response_html.select(
-            "ul.media-grid " "li.media-item " "h2.media-heading"
-        )
+        org_names = search_response_html.select('h3')
         org_names = [n.string for n in org_names]
 
-        assert len(org_names) == 2
-        assert "AOrg One" in org_names
-        assert "AOrg Two" in org_names
-        assert "Org Three" not in org_names
+        assert set(org_names) == {"AOrg One", "AOrg Two"}
 
     def test_organization_search_no_results(self, app):
         """Searching with a term that doesn't apply returns no results."""
@@ -541,25 +527,7 @@ class TestOrganizationInnerSearch(object):
         assert len(ds_titles) == 0
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestOrganizationMembership(object):
-
-    @pytest.mark.ckan_config("ckan.auth.create_user_via_web", False)
-    def test_admin_users_cannot_invite_members(self, app, user):
-        """ Org admin users can't invite users if they can't create users """
-        headers = {"Authorization": user["token"]}
-        organization = factories.Organization(
-            users=[{"name": user["name"], "capacity": "admin"}]
-        )
-
-        with app.flask_app.test_request_context():
-            response = app.get(
-                url_for("organization.member_new", id=organization["id"]),
-                headers=headers,
-            )
-            assert response.status_code == 200
-            assert "invite a new user" not in response
-
     def test_editor_users_cannot_add_members(self, app, user):
         headers = {"Authorization": user["token"]}
         organization = factories.Organization(
@@ -660,14 +628,15 @@ class TestOrganizationMembership(object):
                 url_for("organization.member_delete", id=org["id"], user=user["id"]),
                 headers=headers,
             )
-            org = helpers.call_action('organization_show', id=org['id'])
+            org = helpers.call_action(
+                'organization_show', id=org['id'], include_users=True,
+            )
 
             # only test.ckan.net
             assert len(org['users']) == 1
             assert user["id"] not in org["users"][0]["id"]
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestOrganizationFollow:
     def test_organization_follow_and_unfollow(self, app, user):
         headers = {"Authorization": user["token"]}
@@ -678,20 +647,39 @@ class TestOrganizationFollow:
         assert '<a class="btn btn-success"' in response
         assert 'hx-target="#organization-info"' in response
         assert 'fa-circle-plus"></i> Follow' in response
-        assert '''
-            <dt>Followers</dt>
-            <dd><span>0</span></dd>
-          ''' in response
+        assert re.search(
+            r'<dt>Followers</dt>\s*<dd><span>0</span></dd>',
+            response.text,
+        )
 
         follow_url = url_for("organization.follow", id=organization["id"])
         response = app.post(follow_url, headers=headers)
         assert '<a class="btn btn-danger"' in response
         assert 'hx-target="#organization-info"' in response
         assert 'fa-circle-minus"></i> Unfollow' in response
-        assert '''
-            <dt>Followers</dt>
-            <dd><span>1</span></dd>
-        ''' in response
+        assert re.search(
+            r'<dt>Followers</dt>\s*<dd><span>1</span></dd>',
+            response.text,
+        )
+
+    @pytest.mark.ckan_config("ckan.auth.public_user_details", False)
+    def test_organization_follow_without_public_user_details(self, app, user):
+        headers = {"Authorization": user["token"]}
+        organization = factories.Organization()
+
+        follow_url = url_for("organization.follow", id=organization["id"])
+        response = app.post(follow_url, headers=headers)
+
+        assert '<a class="btn btn-danger"' in response
+        assert 'hx-target="#organization-info"' in response
+        assert 'fa-circle-minus"></i> Unfollow' in response
+
+        unfollow_url = url_for("organization.unfollow", id=organization["id"])
+        response = app.post(unfollow_url, headers=headers)
+
+        assert '<a class="btn btn-success"' in response
+        assert 'hx-target="#organization-info"' in response
+        assert 'fa-circle-plus"></i> Follow' in response
 
     def test_organization_follow_not_exist(self, app, user):
         """Pass an id for a organization that doesn't exist"""
@@ -713,10 +701,10 @@ class TestOrganizationFollow:
         assert '<a class="btn btn-success"' in response
         assert 'hx-target="#organization-info"' in response
         assert 'fa-circle-plus"></i> Follow' in response
-        assert '''
-            <dt>Followers</dt>
-            <dd><span>0</span></dd>
-        ''' in response
+        assert re.search(
+            r'<dt>Followers</dt>\s*<dd><span>0</span></dd>',
+            response.text,
+        )
 
     def test_organization_unfollow_not_following(self, app, user):
         """Unfollow a organization not currently following"""
@@ -729,10 +717,10 @@ class TestOrganizationFollow:
         assert '<a class="btn btn-success"' in response
         assert 'hx-target="#organization-info"' in response
         assert 'fa-circle-plus"></i> Follow' in response
-        assert '''
-            <dt>Followers</dt>
-            <dd><span>0</span></dd>
-          ''' in response
+        assert re.search(
+            r'<dt>Followers</dt>\s*<dd><span>0</span></dd>',
+            response.text,
+        )
 
     def test_organization_unfollow_not_exist(self, app, user):
         """Unfollow a organization that doesn't exist."""

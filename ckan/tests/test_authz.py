@@ -48,7 +48,6 @@ def test_roles_that_cascade_to_sub_groups_is_a_list():
 #     assert mock_runtimeerror.called
 
 
-@pytest.mark.usefixtures("non_clean_db")
 def test_get_user_returns_user_obj():
     user = factories.User()
     assert auth._get_user(user["name"]).name == user["name"]
@@ -60,13 +59,12 @@ def test_get_user_not_found():
 
 
 def test_no_attributes_set_on_imported_auth_members():
-    import ckan.logic.auth.get as auth_get
+    import ckan.logic.auth.package as auth_package
     logic.check_access("package_search", {})
-    assert hasattr(auth_get.package_search, "auth_allow_anonymous_access")
-    assert not hasattr(auth_get.config, "auth_allow_anonymous_access")
+    assert hasattr(auth_package.package_search, "auth_allow_anonymous_access")
+    assert not hasattr(auth_package.authz, "auth_allow_anonymous_access")
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestAuthOrgHierarchy(object):
     def test_parent_admin_auth(self):
         user = factories.User()

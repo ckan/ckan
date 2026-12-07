@@ -60,9 +60,12 @@ code that calls the CKAN API.  For example, using the CKAN API your app can:
    legacy-api
 
 
-.. note:: On early CKAN versions, datasets were called "packages" and this name
-    has stuck in some places, specially internally and on API calls. Package has
-    exactly the same meaning as "dataset".
+.. note::
+
+   In CKAN, a package is the generic catalogued object and a dataset is the
+   default package type. The Action API uses ``package`` in action names and
+   parameters because those actions operate on package objects, including
+   custom package types.
 
 
 ---------------------
@@ -81,8 +84,8 @@ in a terminal::
 
     curl https://demo.ckan.org/api/3/action/group_list
 
-Alternatively, for Python users, we recommend using the `ckanapi <https://github.com/ckan/ckanapi>`_ 
-library which provides a simpler and more robust way to interact with CKAN APIs. 
+Alternatively, for Python users, we recommend using the `ckanapi <https://github.com/ckan/ckanapi>`_
+library which provides a simpler and more robust way to interact with CKAN APIs.
 To install it, run::
 
     pip install ckanapi
@@ -237,7 +240,7 @@ well.
 When calling an API function that requires authorization, you must
 authenticate yourself by providing an API token. Tokens are
 encrypted keys that can be generated manually from the UI (User Profile > Manage > API tokens)
-or via the :py:func:`~ckan.logic.action.create.api_token_create` function. A user can create as many tokens as needed
+or via the :py:func:`~ckan.logic.action.user.api_token_create` function. A user can create as many tokens as needed
 for different uses, and revoke one or multiple tokens at any time. In addition, enabling
 the ``expire_api_token`` core plugin allows to define the expiration timestamp for a token.
 
@@ -259,7 +262,7 @@ Or, to get the list of activities from your user dashboard on demo.ckan.org,
 run this Python code::
 
     from ckanapi import RemoteCKAN
-    
+
     # Create a connection with your API token
     # Replace 'XXX' with your actual API token
     ckan = RemoteCKAN('https://demo.ckan.org', apikey='XXX')
@@ -270,8 +273,8 @@ run this Python code::
 GET-able API functions
 ----------------------
 
-Functions defined in `ckan.logic.action.get`_ can also be called with an HTTP
-GET request.  For example, to get the list of datasets (packages) from
+Functions defined using the ``@side_effect_free`` decorator can also be called with an HTTP
+GET request.  For example, to get the list of packages from
 demo.ckan.org, open this URL in your browser:
 
 http://demo.ckan.org/api/3/action/package_list
@@ -283,9 +286,12 @@ http://demo.ckan.org/api/3/action/package_search?q=spending
 
 .. tip::
 
- Browser plugins like `JSONView for Firefox <https://addons.mozilla.org/en-us/firefox/addon/jsonview/>`_
- or `Chrome <https://chrome.google.com/webstore/detail/jsonview/chklaanhfefbnpoihckbnefhakgolnmc>`_
- will format and color CKAN's JSON response nicely in your browser.
+ Firefox includes a `built-in JSON viewer`_ that formats and highlights
+ CKAN's JSON responses without an extension. For browsers without a built-in
+ JSON viewer, an optional JSON viewing extension can help make responses
+ easier to read.
+
+.. _built-in JSON viewer: https://firefox-source-docs.mozilla.org/devtools-user/json_viewer/index.html
 
 The search query is given as a URL parameter ``?q=spending``. Multiple
 URL parameters can be appended, separated by ``&`` characters, for example
@@ -334,10 +340,10 @@ First, install the ckanapi library::
 Simple data retrieval (no authentication required)::
 
     from ckanapi import RemoteCKAN
-    
+
     # Connect to any CKAN site
     ckan = RemoteCKAN('https://demo.ckan.org')
-    
+
     # Get a list of all datasets
     datasets = ckan.action.package_list()
     print(f"Found {len(datasets)} datasets")
@@ -345,10 +351,10 @@ Simple data retrieval (no authentication required)::
 Working with authentication::
 
     from ckanapi import RemoteCKAN
-    
+
     # Connect with your API token for authenticated requests
     ckan = RemoteCKAN('https://your-ckan-site.com', apikey='your-api-token')
-    
+
     # Create a new dataset (requires authentication)
     new_dataset = ckan.action.package_create(
         name='my-new-dataset',
@@ -359,9 +365,9 @@ Working with authentication::
 File uploads using ckanapi::
 
     from ckanapi import RemoteCKAN
-    
+
     ckan = RemoteCKAN('https://your-ckan-site.com', apikey='your-api-token')
-    
+
     # Upload a file and attach it to a dataset
     resource = ckan.action.resource_create(
         package_id='my-dataset-id',
@@ -422,9 +428,9 @@ request, with curl you can do this using the ``@file.csv``::
 The same operation can be done with ``ckanapi``::
 
     from ckanapi import RemoteCKAN
-    
+
     ckan = RemoteCKAN('https://demo.ckan.org', apikey='XXXX')
-    
+
     with open('updated_file.csv', 'rb') as f:
         result = ckan.action.resource_patch(
             id='<resource_id>',
@@ -445,7 +451,7 @@ Action API reference
    ``"success": false`` and an ``"error"`` key indicating the exception
    that was raised.
 
-   For example :py:func:`~ckan.logic.action.get.member_list` (which returns a
+   For example :py:func:`~ckan.logic.action.group.member_list` (which returns a
    list of the members of a group) raises :py:class:`~ckan.logic.NotFound` if
    the group doesn't exist. If you called it over the API, you'd get back a
    JSON dict like this::
@@ -460,37 +466,84 @@ Action API reference
     }
 
 
-ckan.logic.action.get
-=====================
-
-.. automodule:: ckan.logic.action.get
-   :members:
-
-ckan.logic.action.create
+ckan.logic.action.status
 ========================
 
-.. automodule:: ckan.logic.action.create
+.. automodule:: ckan.logic.action.status
    :members:
 
-ckan.logic.action.update
-========================
+ckan.logic.action.package
+=========================
 
-.. automodule:: ckan.logic.action.update
+.. automodule:: ckan.logic.action.package
    :members:
 
-ckan.logic.action.patch
+ckan.logic.action.resource
+==========================
+
+.. automodule:: ckan.logic.action.resource
+   :members:
+
+ckan.logic.action.user
+======================
+
+.. automodule:: ckan.logic.action.user
+   :members:
+
+ckan.logic.action.group
 =======================
 
-.. versionadded:: 2.3
-
-.. automodule:: ckan.logic.action.patch
+.. automodule:: ckan.logic.action.group
    :members:
 
-ckan.logic.action.delete
+ckan.logic.action.organization
+==============================
+
+.. automodule:: ckan.logic.action.organization
+   :members:
+
+ckan.logic.action.file
 ========================
 
-.. automodule:: ckan.logic.action.delete
+.. automodule:: ckan.logic.action.file
    :members:
+
+ckan.logic.action.tag
+=====================
+
+.. automodule:: ckan.logic.action.tag
+   :members:
+
+ckan.logic.action.resource_view
+===============================
+
+.. automodule:: ckan.logic.action.resource_view
+   :members:
+
+ckan.logic.action.job
+=====================
+
+.. automodule:: ckan.logic.action.job
+   :members:
+
+ckan.logic.action.config_option
+===============================
+
+.. automodule:: ckan.logic.action.config_option
+   :members:
+
+ckan.logic.action.task_status
+=============================
+
+.. automodule:: ckan.logic.action.task_status
+   :members:
+
+ckan.logic.action.term_translation
+==================================
+
+.. automodule:: ckan.logic.action.term_translation
+   :members:
+
 
 
 ckanext.activity.logic.action

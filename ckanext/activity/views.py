@@ -11,19 +11,18 @@ import ckan.plugins.toolkit as tk
 import ckan.model as model
 from ckan.logic import NotFound
 from ckan.views.group import (
-    # TODO: don't use hidden funcitons
+    # TODO: don't use hidden functions
     _get_group_template,
 )
 from ckan.views.dataset import _get_pkg_template
 
 from ckan.common import request as ckan_request
 
-# TODO: don't use hidden funcitons
+# TODO: don't use hidden functions
 from ckan.views.user import _extra_template_variables
 
-# TODO: don't use hidden funcitons
+# TODO: don't use hidden functions
 from ckan.views.dataset import _setup_template_variables
-
 from ckan.types import Context, Response
 from .model import Activity
 from .logic.validators import (
@@ -193,7 +192,7 @@ def resource_history(id: str, resource_id: str, activity_id: str) -> str:
         "pkg_dict": package,
         "package": package,
         "resource": resource,
-        "pkg": pkg,  # NB it is the current version of the dataset, so ignores
+        "pkg": pkg,  # NB it is the current version of the package, so ignores
         # activity_id. Still used though in resource views for
         # backward compatibility
     }
@@ -387,7 +386,7 @@ def package_activity(id: str) -> Union[Response, str]:  # noqa
 @bp.route("/dataset/changes/<id>")
 def package_changes(id: str) -> Union[Response, str]:  # noqa
     """
-    Shows the changes to a dataset in one particular activity stream item.
+    Shows the changes to a package in one particular activity stream item.
     """
     activity_id = id
     context: Context = {"auth_user_obj": tk.g.userobj}
@@ -932,7 +931,7 @@ def _get_dashboard_context(
     """Return a dict needed by the dashboard view to determine context."""
 
     def display_name(followee: dict[str, Any]) -> Optional[str]:
-        """Return a display name for a user, group or dataset dict."""
+        """Return a display name for a user, group or package dict."""
         display_name = followee.get("display_name")
         fullname = followee.get("fullname")
         title = followee.get("title")
@@ -983,6 +982,72 @@ def _get_dashboard_context(
         "dict": None,
     }
 
+
+def _check_admin_activities_auth() -> None:
+    context: Context = {
+        "user": getattr(tk.current_user, "name", None) or "",
+        "auth_user_obj": getattr(tk.current_user, "userobj", None),
+    }
+    tk.check_access("sysadmin", context)
+
+
+_ADMIN_DELETE_BY_OFFSET_DAYS = {
+    "older_than_1_day": 1,
+    "older_than_30_days": 30,
+    "older_than_365_days": 365,
+}
+
+
+def admin_activities() -> Union[str, Response]:
+    """Admin tab view: predefined delete options with counts."""
+    try:
+        _check_admin_activities_auth()
+    except tk.NotAuthorized:
+        return tk.abort(403, tk._("Need to be system administrator to administer"))
+
+    user = getattr(tk.current_user, "name", None) or ""
+
+    if tk.request.method == "POST":
+        if "cancel" in tk.request.form:
+            return tk.h.redirect_to("activity.admin_activities")
+
+        action = tk.request.form.get("action", "")
+        if action == "delete_all":
+            result = tk.get_action("activity_delete_all")(
+                {"user": user, "session": model.Session},
+                {"batch_size": 50000},
+            )
+            model.Session.remove()
+            tk.h.flash_success(result.get("message", ""))
+        else:
+            offset_days = _ADMIN_DELETE_BY_OFFSET_DAYS.get(action)
+            if offset_days is not None:
+                result = tk.get_action("activity_delete")(
+                    {"user": user, "session": model.Session},
+                    {
+                        "offset_days": offset_days,
+                        "batch_size": 50000,
+                    },
+                )
+                model.Session.remove()
+                tk.h.flash_success(result.get("message", ""))
+        return tk.h.redirect_to("activity.admin_activities")
+
+    counts = tk.get_action("activity_delete_counts")(
+        {"user": user, "session": model.Session}, {}
+    )
+    return tk.render(
+        "admin/activities.html",
+        extra_vars={"counts": counts},
+    )
+
+
+bp.add_url_rule(
+    "/ckan-admin/activities",
+    view_func=admin_activities,
+    methods=["GET", "POST"],
+    endpoint="admin_activities",
+)
 
 @bp.route("/testing/dashboard")
 def dashboard_testing() -> str:
