@@ -795,7 +795,6 @@ class PerformResetView(MethodView):
                     patch_context,
                     {"id": user_dict['id'], "state": model.State.ACTIVE}
                 )
-            mailer.create_reset_key(context[u'user_obj'])
             signals.perform_password_reset.send(
                 username, user=context[u'user_obj'])
 
