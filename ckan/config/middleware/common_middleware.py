@@ -1,14 +1,11 @@
-# encoding: utf-8
-
 """Additional middleware used by the Flask app stack."""
-from typing import Any
+from __future__ import annotations
 
-from urllib.parse import urlparse
+from typing import Any
 
 from flask.sessions import SecureCookieSessionInterface
 from flask_session.redis import RedisSessionInterface
 
-from ckan.common import config
 from ckan.types import CKANApp, Request
 from ckan.lib.redis import connect_to_redis
 
@@ -20,38 +17,19 @@ class RootPathMiddleware(object):
     more reliable and works even when server configuration is not synchronized
     with CKAN configuration.
     """
-    def __init__(self, app: CKANApp):
+    def __init__(self, app: Any):
         self.app = app
 
     def __call__(self, environ: Any, start_response: Any):
         # SERVER_NAME is used for building external URLs.
-        environ["SERVER_NAME"] = config["SERVER_NAME"]
+        environ["SERVER_NAME"] = self.app.config["SERVER_NAME"]
 
         # SCRIPT_NAME defines the prefix of the URL path. It's set to
         # `ckan.root_path` without locale part. The locale is added manually
         # inside `url_for` helper, which opens a possibility for building
         # cross-locale links(mainly used by language selector).
-        environ["SCRIPT_NAME"] = config["APPLICATION_ROOT"]
+        environ["SCRIPT_NAME"] = self.app.config["APPLICATION_ROOT"]
 
-        return self.app(environ, start_response)
-
-
-class HostHeaderMiddleware(object):
-    '''
-        Prevent the `Host` header from the incoming request to be used
-        in the `Location` header of a redirect.
-    '''
-    def __init__(self, app: CKANApp):
-        self.app = app
-
-    def __call__(self, environ: Any, start_response: Any) -> Any:
-        path_info = environ[u'PATH_INFO']
-        if path_info in ['/login_generic', '/user/login',
-                         '/user/logout', '/user/logged_in',
-                         '/user/logged_out']:
-            site_url = config.get('ckan.site_url')
-            parts = urlparse(site_url)
-            environ['HTTP_HOST'] = str(parts.netloc)
         return self.app(environ, start_response)
 
 

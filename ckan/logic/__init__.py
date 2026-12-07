@@ -6,6 +6,7 @@ import functools
 import logging
 import re
 import importlib
+import pkgutil
 
 from collections import defaultdict
 from typing import (Any, Callable, Container, Iterable, Optional,
@@ -28,12 +29,14 @@ from ckan.types import (
     FlattenKey, Schema, Validator, ValidatorFactory
 )
 
+T = TypeVar("T")
 Decorated = TypeVar("Decorated")
 
 log = logging.getLogger(__name__)
 _validate = df.validate
 
 _PG_ERR_CODE = {'unique_violation': '23505'}
+DEFAULT_CACHE_KEY = "context_cache"
 
 
 class NameConflict(Exception):
@@ -61,7 +64,7 @@ class ActionError(Exception):
 class NotFound(ActionError):
     '''Exception raised by logic functions when a given object is not found.
 
-    For example :py:func:`~ckan.logic.action.get.package_show` raises
+    For example :py:func:`~ckan.logic.action.package.package_show` raises
     :py:exc:`~ckan.plugins.toolkit.ObjectNotFound` if no package with the
     given ``id`` exists.
 
@@ -72,7 +75,7 @@ class NotFound(ActionError):
 class NotAuthorized(ActionError):
     '''Exception raised when the user is not authorized to call the action.
 
-    For example :py:func:`~ckan.logic.action.create.package_create` raises
+    For example :py:func:`~ckan.logic.action.package.package_create` raises
     :py:exc:`~ckan.plugins.toolkit.NotAuthorized` if the user is not authorized
     to create packages.
     '''
@@ -447,7 +450,7 @@ def get_action(action: str) -> Action:
     '''Return the named :py:mod:`ckan.logic.action` function.
 
     For example ``get_action('package_create')`` will normally return the
-    :py:func:`ckan.logic.action.create.package_create()` function.
+    :py:func:`ckan.logic.action.package.package_create()` function.
 
     For documentation of the available action functions, see
     :ref:`api-reference`.
@@ -493,25 +496,25 @@ def get_action(action: str) -> Action:
 
     '''
 
-    if _actions:
-        if action not in _actions:
-            raise KeyError("Action '%s' not found" % action)
-        return _actions[action]
-    # Otherwise look in all the plugins to resolve all possible First
+    if not _actions:
+        load_actions()
+    if action not in _actions:
+        raise KeyError("Action '%s' not found" % action)
+    return _actions[action]
+
+
+def load_actions() -> None:
+    '''Populate the actions cache with core and plugin action functions.'''
+    # Look in all the plugins to resolve all possible First
     # get the default ones in the ckan/logic/action directory Rather
     # than writing them out in full will use importlib.import_module
     # to load anything from ckan.logic.action that looks like it might
     # be an action
-    for action_module_name in ['get', 'create', 'update', 'delete', 'patch']:
-        module = importlib.import_module(
-            '.' + action_module_name, 'ckan.logic.action')
+    import ckan.logic.action
+    for info in pkgutil.iter_modules(ckan.logic.action.__path__):
+        module = importlib.import_module(f'ckan.logic.action.{info.name}')
         for k, v in authz.get_local_functions(module):
             _actions[k] = v
-            # Allow all actions defined in logic/action/get.py to
-            # be side-effect free.
-            if action_module_name == 'get' and \
-               not hasattr(v, 'side_effect_free'):
-                v.side_effect_free = True
 
     # Then overwrite them with any specific ones in the plugins:
     resolved_action_plugins: dict[str, str] = {}
@@ -606,8 +609,6 @@ def get_action(action: str) -> Action:
             # type_ignore_reason: custom attribute
             fn.side_effect_free = True  # type: ignore
         _actions[action_name] = fn
-
-    return _actions[action]
 
 
 @overload
@@ -914,7 +915,7 @@ def fresh_context(
     new_context = {
         k: context[k] for k in (
             'session', 'user', 'auth_user_obj',
-            'ignore_auth', 'defer_commit',
+            'ignore_auth', 'defer_commit', DEFAULT_CACHE_KEY
         ) if k in context
     }
     new_context.update(kwargs)

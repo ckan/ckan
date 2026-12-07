@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import logging
 import sys
-import cgitb
-import warnings
 import traceback
 
 import xml.dom.minidom
@@ -18,11 +16,12 @@ import ckan.model as model
 import ckan.model.domain_object as domain_object
 import ckan.logic as logic
 from ckan.types import Context
+from ckan.common import config
 
 from ckan.lib.search.common import (
     make_connection, SearchIndexError, SearchQueryError,  # type: ignore
     SolrConnectionError, # type: ignore
-    SearchError, is_available, SolrSettings, config
+    SearchError, is_available
 )
 from ckan.lib.search.index import (
     SearchIndex, PackageSearchIndex, NoopSearchIndex
@@ -32,31 +31,16 @@ from ckan.lib.search.query import (
     TagSearchQuery, ResourceSearchQuery, PackageSearchQuery,
     QueryOptions, convert_legacy_parameters_to_solr  # type: ignore
 )
-from ckan.lib.search.index import SearchIndex
 
 
 log = logging.getLogger(__name__)
 
 
 def text_traceback() -> str:
-    info = sys.exc_info()
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        try:
-            text = cgitb.text(info)
-        except RuntimeError:
-            # there is werkzeug.local.LocalProxy object inside traceback, that
-            # cannot be printed out by the cgitb
-            res = "".join(traceback.format_tb(info[-1]))
-        else:
-            res = 'the original traceback:'.join(
-                text.split('the original traceback:')[1:]
-            ).strip()
-
-    return res
+    return "".join(traceback.format_exception(*sys.exc_info()))
 
 
-SUPPORTED_SCHEMA_VERSIONS = ['2.8', '2.9', '2.10', '2.11']
+SUPPORTED_SCHEMA_VERSIONS = ['2.8', '2.9', '2.10', '2.11', '2.12']
 
 DEFAULT_OPTIONS = {
     'limit': 20,
@@ -144,9 +128,9 @@ def rebuild(package_id: Optional[str] = None,
     '''
         Rebuilds the search index.
 
-        If a dataset id is provided, only this dataset will be reindexed.
-        When reindexing all datasets, if only_missing is True, only the
-        datasets not already indexed will be processed. If force equals
+        If a package id is provided, only this package will be reindexed.
+        When reindexing all packages, if only_missing is True, only the
+        packages not already indexed will be processed. If force equals
         True, if an exception is found, the exception will be logged, but
         the process will carry on.
     '''
@@ -255,7 +239,9 @@ def _get_schema_from_solr(file_offset: str):
 
     timeout = config.get('ckan.requests.timeout')
 
-    solr_url, solr_user, solr_password = SolrSettings.get()
+    solr_url: str = config["solr_url"]
+    solr_user: str | None = config["solr_user"]
+    solr_password: str | None = config["solr_password"]
 
     url = solr_url.strip('/') + file_offset
 

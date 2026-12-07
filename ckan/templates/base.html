@@ -3,9 +3,8 @@
 
 {# Allows custom attributes to be added to the <html> tag #}
 {%- block htmltag -%}
-{% set lang = h.lang() %}
-<!--[if IE 9]> <html lang="{{ lang }}" class="ie9"> <![endif]-->
-<!--[if gt IE 8]><!--> <html lang="{{ lang }}" {% if h.is_rtl_language()  %} dir="rtl" {% endif %} > <!--<![endif]-->
+{% set lang = h.unix_locale_to_bcp47(h.lang()) %}
+  <html lang="{{ lang }}" {% if h.is_rtl_language()  %} dir="rtl" {% endif %} class="js">
 {%- endblock -%}
 
   {# Allows custom attributes to be added to the <head> tag #}
@@ -22,10 +21,32 @@
     {% endblock %}
 
     #}
+    {% block theme_mode_script %}
+      {% if h.dark_mode_enabled() %}
+        {# Applies the saved light/dark theme preference before the page renders
+           so there is no flash of the wrong theme #}
+        <script>
+          (function () {
+            try {
+              var stored = localStorage.getItem('ckan.theme-mode');
+              var dark = stored
+                ? stored === 'dark'
+                : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+              if (dark) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+              }
+            } catch (e) {}
+          })();
+        </script>
+      {% endif %}
+    {% endblock %}
+
     {%- block meta -%}
       <meta charset="utf-8" />
       <meta name="csrf_field_name" content="{{ g.csrf_field_name }}" />
       <meta name="{{ g.csrf_field_name }}" content="{{ csrf_token() }}" />
+      <meta name="site-root" content="{{ h.url_for('home.index', locale='default', _external=true) }}" />
+      <meta name="locale-root" content="{{ h.url_for('home.index', _external=true) }}" />
 
       {% block meta_generator %}<meta name="generator" content="ckan {{ h.ckan_version() }}" />{% endblock %}
       {% block meta_viewport %}<meta name="viewport" content="width=device-width, initial-scale=1.0">{% endblock %}
@@ -49,7 +70,7 @@
     </title>
 
     {#
-    The links block allows you to add additonal content before the stylesheets
+    The links block allows you to add additional content before the stylesheets
     such as rss feeds and favicons in the same way as the meta block.
     #}
     {% block links -%}
@@ -57,7 +78,7 @@
     {% endblock -%}
 
     {#
-    The styles block allows you to add additonal stylesheets to the page in
+    The styles block allows you to add additional stylesheets to the page in
     the same way as the meta block. Use super() to include the default
     stylesheets before or after your own.
 
@@ -90,7 +111,7 @@
   </head>
 
   {# Allows custom attributes to be added to the <body> tag #}
-  <body{% block bodytag %} data-site-root="{{ h.url_for('home.index', locale='default', qualified=true) }}" data-locale-root="{{ h.url_for('home.index', qualified=true) }}" {% endblock %}>
+  <body{% block bodytag %}{% endblock %}>
 
     {#
     The page block allows you to add content to the page. Most of the time it is

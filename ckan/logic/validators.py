@@ -9,7 +9,7 @@ import mimetypes
 import string
 import json
 import uuid
-from typing import Any, Container, Optional, Union
+from typing import Any, Container, Optional, Union, Iterable
 from urllib.parse import urlparse
 
 from sqlalchemy.exc import NoResultFound
@@ -37,11 +37,11 @@ missing = df.missing
 
 def owner_org_validator(key: FlattenKey, data: FlattenDataDict,
                         errors: FlattenErrorDict, context: Context) -> Any:
-    """Validate organization for the dataset.
+    """Validate organization for the package.
 
     Depending on the settings and user's permissions, this validator checks
     whether organization is optional and ensures that specified organization
-    can be set as an owner of dataset.
+    can be set as an owner of package.
 
     """
     value = data.get(key)
@@ -82,7 +82,7 @@ def owner_org_validator(key: FlattenKey, data: FlattenDataDict,
     group_id = group.id
 
     if not package or (package and package.owner_org != group_id):
-        # This is a new dataset or we are changing the organization
+        # This is a new package or we are changing the organization
         if not context.get(u'ignore_auth', False) and (not user or not(
                 user.sysadmin or authz.has_user_permission_for_group_or_org(
                    group_id, user.name, 'create_dataset'))):
@@ -97,8 +97,9 @@ def package_id_not_changed(value: Any, context: Context) -> Any:
 
     package = context.get('package')
     if package and value != package.id:
-        raise Invalid('Cannot change value of key from %s to %s. '
-                      'This key is read-only' % (package.id, value))
+        raise Invalid(_(
+            'Cannot change value of key from %(old)s to %(new)s. This key is read-only'
+        ) % {'old': package.id, 'new': value})
     return value
 
 def int_validator(value: Any, context: Context) -> Any:
@@ -166,9 +167,11 @@ def boolean_validator(value: Any, context: Context) -> Any:
     '''
     if value is missing or value is None:
         return False
-    if isinstance(value, bool):
-        return value
-    if value.lower() in ['true', 'yes', 't', 'y', '1']:
+    if isinstance(value, (bool, int)):
+        return bool(value)
+    if isinstance(value, str) and value.lower() in [
+        'true', 'yes', 't', 'y', '1'
+    ]:
         return True
     return False
 
@@ -192,7 +195,7 @@ def package_id_exists(value: str, context: Context) -> Any:
 
     result = session.get(model.Package, value)
     if not result:
-        raise Invalid('%s: %s' % (_('Not found'), _('Dataset')))
+        raise Invalid(_('Dataset not found'))
     return value
 
 def package_id_does_not_exist(value: str, context: Context) -> Any:
@@ -272,7 +275,7 @@ def package_name_exists(value: str, context: Context) -> Any:
     result = session.query(model.Package).filter_by(name=value).first()
 
     if not result:
-        raise Invalid(_('Not found') + ': %s' % value)
+        raise Invalid(_('Dataset not found: %s') % value)
     return value
 
 def package_id_or_name_exists(
@@ -293,7 +296,7 @@ def package_id_or_name_exists(
             name=package_id_or_name).first()
 
     if not result:
-        raise Invalid('%s: %s' % (_('Not found'), _('Dataset')))
+        raise Invalid(_('Dataset not found'))
 
     return package_id_or_name
 
@@ -304,7 +307,7 @@ def resource_id_exists(value: Any, context: Context) -> Any:
 
     session = context['session']
     if not session.get(model.Resource, value):
-        raise Invalid('%s: %s' % (_('Not found'), _('Resource')))
+        raise Invalid(_('Resource not found: %s') % value)
     return value
 
 
@@ -325,7 +328,7 @@ def user_id_exists(user_id: str, context: Context) -> Any:
 
     result = session.get(model.User, user_id)
     if not result:
-        raise Invalid('%s: %s' % (_('Not found'), _('User')))
+        raise Invalid(_('User not found: %s') % user_id)
     return user_id
 
 def user_id_or_name_exists(user_id_or_name: str, context: Context) -> Any:
@@ -341,7 +344,7 @@ def user_id_or_name_exists(user_id_or_name: str, context: Context) -> Any:
         return user_id_or_name
     result = session.query(model.User).filter_by(name=user_id_or_name).first()
     if not result:
-        raise Invalid('%s: %s' % (_('Not found'), _('User')))
+        raise Invalid(_('User not found'))
     return user_id_or_name
 
 def group_id_exists(group_id: str, context: Context) -> Any:
@@ -353,7 +356,7 @@ def group_id_exists(group_id: str, context: Context) -> Any:
 
     result = session.get(model.Group, group_id)
     if not result:
-        raise Invalid('%s: %s' % (_('Not found'), _('Group')))
+        raise Invalid(_('Group not found: %s') % group_id)
     return group_id
 
 def group_id_or_name_exists(reference: str, context: Context) -> Any:
@@ -510,7 +513,7 @@ def tag_not_uppercase(value: Any, context: Context) -> Any:
     """
     tagname_uppercase = re.compile('[A-Z]')
     if tagname_uppercase.search(value):
-        raise Invalid(_('Tag "%s" must not be uppercase' % (value)))
+        raise Invalid(_('Tag "%s" must not be uppercase') % value)
     return value
 
 
@@ -578,7 +581,7 @@ def ignore_not_sysadmin(key: FlattenKey, data: FlattenDataDict,
     if ignore_auth or (user and authz.is_sysadmin(user)):
         return
 
-    data.pop(key)
+    data.pop(key, None)
 
 
 def limit_sysadmin_update(key: FlattenKey, data: FlattenDataDict,
@@ -785,8 +788,9 @@ def vocabulary_id_not_changed(value: Any, context: Context) -> Any:
     """
     vocabulary = context.get('vocabulary')
     if vocabulary and value != vocabulary.id:
-        raise Invalid(_('Cannot change value of key from %s to %s. '
-                        'This key is read-only') % (vocabulary.id, value))
+        raise Invalid(_(
+            'Cannot change value of key from %(old)s to %(new)s. This key is read-only'
+        ) % {'old': vocabulary.id, 'new': value})
     return value
 
 def vocabulary_id_exists(value: Any, context: Context) -> Any:
@@ -876,7 +880,7 @@ def user_name_exists(user_name: str, context: Context) -> Any:
     session = context['session']
     result = session.query(model.User).filter_by(name=user_name).first()
     if not result:
-        raise Invalid('%s: %s' % (_('Not found'), _('User')))
+        raise Invalid(_('User not found: %s') % user_name)
     return result.name
 
 
@@ -900,10 +904,10 @@ def datasets_with_no_organization_cannot_be_private(key: FlattenKey,
     check_passed = True
 
     if not dataset_id and private and not owner_org:
-        # When creating a dataset, enforce it directly
+        # When creating a package, enforce it directly
         check_passed = False
     elif dataset_id and private and not owner_org:
-        # Check if the dataset actually has an owner_org, even if not provided
+        # Check if the package actually has an owner_org, even if not provided
         try:
             dataset_dict = logic.get_action('package_show')({},
                             {'id': dataset_id})
@@ -927,7 +931,7 @@ def list_of_strings(key: FlattenKey, data: FlattenDataDict,
         raise Invalid(_('Not a list'))
     for x in value:
         if not isinstance(x, str):
-            raise Invalid('%s: %s' % (_('Not a string'), x))
+            raise Invalid(_('Not a string: %s') % x)
 
 
 def if_empty_guess_format(key: FlattenKey, data: FlattenDataDict,
@@ -1132,15 +1136,44 @@ def email_is_unique(key: FlattenKey, data: FlattenDataDict,
                 return
 
     raise Invalid(
-        _('The email address \'{email}\' belongs to a registered user.').format(email=data[key]))
+        _('The email address \'{email}\' belongs to a registered user.').format(email=data[key].lower()))
 
 
 def one_of(list_of_value: Container[Any]) -> Validator:
     ''' Checks if the provided value is present in a list or is an empty string'''
     def callable(value: Any):
         if value != "" and value not in list_of_value:
-            raise Invalid(_('Value must be one of {}'.format(list_of_value)))
+            raise Invalid(_('Value must be one of %s') % list_of_value)
         return value
+    return callable
+
+
+def one_of_or_boolean(list_of_value: Iterable[Any]) -> Validator:
+    """
+    Checks if the provided value is present in a list, is an empty string
+    or a boolean-appearing value including:
+    True, False, "true", "false", "t", "f", "y", "n", "1", "0", 1, 0
+    (these choices align with boolean_validator)
+
+    Boolean values are converted to True/False, empty strings or matching
+    values are returned as-is. Other values are treated as invalid.
+
+    Note: this validator is more strict than boolean_validator which
+    treats any unrecognized input as False.
+    """
+    def callable(value: Any):
+        if isinstance(value, (bool, int)):
+            return bool(value)
+        if value == "" or value in list_of_value:
+            return value
+        if isinstance(value, str):
+            if value.lower() in ['true', 'yes', 't', 'y', '1']:
+                return True
+            if value.lower() in ['false', 'no', 'f', 'n', '0']:
+                return False
+
+        raise Invalid(_('Value must be boolean or one of: %s') %
+            ', '.join(str(v) for v in list_of_value))
     return callable
 
 
@@ -1167,3 +1200,29 @@ def extras_valid_json(extras: Any, context: Context) -> Any:
             raise Invalid(_(u'Could not parse extra \'{name}\' as valid JSON').
                           format(name=extra))
     return extras
+
+
+def starts_with(*values: str):
+    """Returns a validator that checks if the value has one of specified prefixes.
+
+    .. code-block::
+
+        data, errors = tk.navl_validate(
+            {"input": "http://example.com"},
+            {"input": [starts_with("http://", "https://")]}
+        )
+        assert data == {"input": "http://example.com"}
+
+    """
+    def validator(value: Any):
+        if isinstance(value, str) and not value.startswith(values):
+            if len(values) == 1:
+                msg = _("Must start with {prefix}").format(prefix=values[0])
+            else:
+                msg = _("Must start with any of the prefixes: {prefixes}").format(
+                    prefixes=', '.join(values)
+                )
+            raise Invalid(msg)
+        return value
+
+    return validator

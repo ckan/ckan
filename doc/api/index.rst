@@ -60,9 +60,12 @@ code that calls the CKAN API.  For example, using the CKAN API your app can:
    legacy-api
 
 
-.. note:: On early CKAN versions, datasets were called "packages" and this name
-    has stuck in some places, specially internally and on API calls. Package has
-    exactly the same meaning as "dataset".
+.. note::
+
+   In CKAN, a package is the generic catalogued object and a dataset is the
+   default package type. The Action API uses ``package`` in action names and
+   parameters because those actions operate on package objects, including
+   custom package types.
 
 
 ---------------------
@@ -81,19 +84,27 @@ in a terminal::
 
     curl https://demo.ckan.org/api/3/action/group_list
 
+Alternatively, for Python users, we recommend using the `ckanapi <https://github.com/ckan/ckanapi>`_
+library which provides a simpler and more robust way to interact with CKAN APIs.
+To install it, run::
+
+    pip install ckanapi
+
+Then you can make the same API call with just a few lines of Python code::
+
+    from ckanapi import RemoteCKAN
+
+    ckan = RemoteCKAN('https://demo.ckan.org')
+    result = ckan.action.group_list()
+    print(result)
+
+
 The response from CKAN will look like this::
 
     {
-        "help": "...",
-        "result": [
-            "data-explorer",
-            "department-of-ricky",
-            "geo-examples",
-            "geothermal-data",
-            "reykjavik",
-            "skeenawild-conservation-trust"
-        ],
-        "success": true
+        "help": "https://demo.ckan.org/api/3/action/help_show?name=group_list",
+        "success": true,
+        "result": ["david", "roger"]
     }
 
 The response is a JSON dictionary with three keys:
@@ -117,7 +128,7 @@ The response is a JSON dictionary with three keys:
 2. ``"result"``: the returned result from the function you called. The type
    and value of the result depend on which function you called. In the case of
    the ``group_list`` function it's a list of strings, the names of all the
-   datasets that belong to the group.
+   groups on the site.
 
    If there was an error responding to your request, the dictionary will
    contain an ``"error"`` key with details of the error instead of the
@@ -135,27 +146,18 @@ The response is a JSON dictionary with three keys:
 
 3. ``"help"``: the documentation string for the function you called.
 
-The same HTTP request can be made using Python's standard ``urllib2`` module,
-with this Python code::
+The same HTTP request can be made using Python with the ``ckanapi`` package::
 
     #!/usr/bin/env python
-    import urllib2
-    import urllib
-    import json
-    import pprint
+    from ckanapi import RemoteCKAN
 
-    # Make the HTTP request.
-    response = urllib2.urlopen('http://demo.ckan.org/api/3/action/group_list',
-            data_string)
-    assert response.code == 200
+    # Create a connection to the CKAN site
+    ckan = RemoteCKAN('https://demo.ckan.org')
 
-    # Use the json module to load CKAN's response into a dictionary.
-    response_dict = json.loads(response.read())
+    # Make the API request using the action shortcut
+    result = ckan.action.group_list()
 
-    # Check the contents of the response.
-    assert response_dict['success'] is True
-    result = response_dict['result']
-    pprint.pprint(result)
+    print(result)
 
 
 ---------------------------------------------
@@ -163,9 +165,9 @@ Example: Importing datasets with the CKAN API
 ---------------------------------------------
 
 You can add datasets using CKAN's web interface, but when importing many
-datasets it's usually more efficient to automate the process in some way.  In
-this example, we'll show you how to use the CKAN API to write a Python script
-to import datasets into CKAN.
+datasets it's usually more efficient to automate the process in some way.
+Here's an example of a Python script that uses the ``ckanapi`` package to import
+datasets into CKAN.
 
 .. todo::
 
@@ -175,10 +177,12 @@ to import datasets into CKAN.
 ::
 
     #!/usr/bin/env python
-    import urllib2
-    import urllib
-    import json
     import pprint
+    from ckanapi import RemoteCKAN
+
+    # Create a connection to the CKAN site with your API token
+    # Replace 'your-api-token' with your actual API token
+    ckan = RemoteCKAN('http://www.my_ckan_site.com', apikey='your-api-token')
 
     # Put the details of the dataset we're going to create into a dict.
     dataset_dict = {
@@ -187,28 +191,10 @@ to import datasets into CKAN.
         'owner_org': 'org_id_or_name'
     }
 
-    # Use the json module to dump the dictionary to a string for posting.
-    data_string = urllib.quote(json.dumps(dataset_dict))
+    # Use the ckanapi action shortcut to create a new dataset
+    created_package = ckan.action.package_create(**dataset_dict)
 
-    # We'll use the package_create function to create a new dataset.
-    request = urllib2.Request(
-        'http://www.my_ckan_site.com/api/action/package_create')
-
-    # Creating a dataset requires an authorization header.
-    # Replace *** with your API key, from your user account on the CKAN site
-    # that you're creating the dataset on.
-    request.add_header('Authorization', '***')
-
-    # Make the HTTP request.
-    response = urllib2.urlopen(request, data_string)
-    assert response.code == 200
-
-    # Use the json module to load CKAN's response into a dictionary.
-    response_dict = json.loads(response.read())
-    assert response_dict['success'] is True
-
-    # package_create returns the created package as its result.
-    created_package = response_dict['result']
+    # See the result
     pprint.pprint(created_package)
 
 For more examples, see :ref:`api-examples`.
@@ -254,7 +240,7 @@ well.
 When calling an API function that requires authorization, you must
 authenticate yourself by providing an API token. Tokens are
 encrypted keys that can be generated manually from the UI (User Profile > Manage > API tokens)
-or via the :py:func:`~ckan.logic.action.create.api_token_create` function. A user can create as many tokens as needed
+or via the :py:func:`~ckan.logic.action.user.api_token_create` function. A user can create as many tokens as needed
 for different uses, and revoke one or multiple tokens at any time. In addition, enabling
 the ``expire_api_token`` core plugin allows to define the expiration timestamp for a token.
 
@@ -275,17 +261,20 @@ For example, to ask whether or not you're currently following the user
 Or, to get the list of activities from your user dashboard on demo.ckan.org,
 run this Python code::
 
-    request = urllib2.Request('https://demo.ckan.org/api/3/action/dashboard_activity_list')
-    request.add_header('Authorization', 'XXX')
-    response_dict = json.loads(urllib2.urlopen(request, '{}').read())
+    from ckanapi import RemoteCKAN
+
+    # Create a connection with your API token
+    # Replace 'XXX' with your actual API token
+    ckan = RemoteCKAN('https://demo.ckan.org', apikey='XXX')
+    result = ckan.action.dashboard_activity_list()
 
 
 ----------------------
 GET-able API functions
 ----------------------
 
-Functions defined in `ckan.logic.action.get`_ can also be called with an HTTP
-GET request.  For example, to get the list of datasets (packages) from
+Functions defined using the ``@side_effect_free`` decorator can also be called with an HTTP
+GET request.  For example, to get the list of packages from
 demo.ckan.org, open this URL in your browser:
 
 http://demo.ckan.org/api/3/action/package_list
@@ -297,9 +286,12 @@ http://demo.ckan.org/api/3/action/package_search?q=spending
 
 .. tip::
 
- Browser plugins like `JSONView for Firefox <https://addons.mozilla.org/en-us/firefox/addon/jsonview/>`_
- or `Chrome <https://chrome.google.com/webstore/detail/jsonview/chklaanhfefbnpoihckbnefhakgolnmc>`_
- will format and color CKAN's JSON response nicely in your browser.
+ Firefox includes a `built-in JSON viewer`_ that formats and highlights
+ CKAN's JSON responses without an extension. For browsers without a built-in
+ JSON viewer, an optional JSON viewing extension can help make responses
+ easier to read.
+
+.. _built-in JSON viewer: https://firefox-source-docs.mozilla.org/devtools-user/json_viewer/index.html
 
 The search query is given as a URL parameter ``?q=spending``. Multiple
 URL parameters can be appended, separated by ``&`` characters, for example
@@ -331,6 +323,57 @@ http://demo.ckan.org/api/3/action/package_show?id=adur_district_spending&callbac
 ------------
 API Examples
 ------------
+
+Python API Examples
+====================
+
+These examples show how to use the `ckanapi Python library <https://github.com/ckan/ckanapi>`_
+to interact with CKAN APIs from Python code.
+
+Basic Usage
+-----------
+
+First, install the ckanapi library::
+
+    pip install ckanapi
+
+Simple data retrieval (no authentication required)::
+
+    from ckanapi import RemoteCKAN
+
+    # Connect to any CKAN site
+    ckan = RemoteCKAN('https://demo.ckan.org')
+
+    # Get a list of all datasets
+    datasets = ckan.action.package_list()
+    print(f"Found {len(datasets)} datasets")
+
+Working with authentication::
+
+    from ckanapi import RemoteCKAN
+
+    # Connect with your API token for authenticated requests
+    ckan = RemoteCKAN('https://your-ckan-site.com', apikey='your-api-token')
+
+    # Create a new dataset (requires authentication)
+    new_dataset = ckan.action.package_create(
+        name='my-new-dataset',
+        title='My New Dataset',
+        notes='A description of my dataset'
+    )
+
+File uploads using ckanapi::
+
+    from ckanapi import RemoteCKAN
+
+    ckan = RemoteCKAN('https://your-ckan-site.com', apikey='your-api-token')
+
+    # Upload a file and attach it to a dataset
+    resource = ckan.action.resource_create(
+        package_id='my-dataset-id',
+        name='My Data File',
+        upload=open('/path/to/my/file.csv', 'rb')
+    )
 
 
 Tags (not in a vocabulary)
@@ -382,6 +425,18 @@ request, with curl you can do this using the ``@file.csv``::
 
     curl -X POST  -H "Content-Type: multipart/form-data"  -H "Authorization: XXXX"  -F "id=<resource_id>" -F "upload=@updated_file.csv" https://demo.ckan.org/api/3/action/resource_patch
 
+The same operation can be done with ``ckanapi``::
+
+    from ckanapi import RemoteCKAN
+
+    ckan = RemoteCKAN('https://demo.ckan.org', apikey='XXXX')
+
+    with open('updated_file.csv', 'rb') as f:
+        result = ckan.action.resource_patch(
+            id='<resource_id>',
+            upload=('updated_file.csv', f)
+        )
+
 
 .. _api-reference:
 
@@ -396,7 +451,7 @@ Action API reference
    ``"success": false`` and an ``"error"`` key indicating the exception
    that was raised.
 
-   For example :py:func:`~ckan.logic.action.get.member_list` (which returns a
+   For example :py:func:`~ckan.logic.action.group.member_list` (which returns a
    list of the members of a group) raises :py:class:`~ckan.logic.NotFound` if
    the group doesn't exist. If you called it over the API, you'd get back a
    JSON dict like this::
@@ -411,37 +466,84 @@ Action API reference
     }
 
 
-ckan.logic.action.get
-=====================
-
-.. automodule:: ckan.logic.action.get
-   :members:
-
-ckan.logic.action.create
+ckan.logic.action.status
 ========================
 
-.. automodule:: ckan.logic.action.create
+.. automodule:: ckan.logic.action.status
    :members:
 
-ckan.logic.action.update
-========================
+ckan.logic.action.package
+=========================
 
-.. automodule:: ckan.logic.action.update
+.. automodule:: ckan.logic.action.package
    :members:
 
-ckan.logic.action.patch
+ckan.logic.action.resource
+==========================
+
+.. automodule:: ckan.logic.action.resource
+   :members:
+
+ckan.logic.action.user
+======================
+
+.. automodule:: ckan.logic.action.user
+   :members:
+
+ckan.logic.action.group
 =======================
 
-.. versionadded:: 2.3
-
-.. automodule:: ckan.logic.action.patch
+.. automodule:: ckan.logic.action.group
    :members:
 
-ckan.logic.action.delete
+ckan.logic.action.organization
+==============================
+
+.. automodule:: ckan.logic.action.organization
+   :members:
+
+ckan.logic.action.file
 ========================
 
-.. automodule:: ckan.logic.action.delete
+.. automodule:: ckan.logic.action.file
    :members:
+
+ckan.logic.action.tag
+=====================
+
+.. automodule:: ckan.logic.action.tag
+   :members:
+
+ckan.logic.action.resource_view
+===============================
+
+.. automodule:: ckan.logic.action.resource_view
+   :members:
+
+ckan.logic.action.job
+=====================
+
+.. automodule:: ckan.logic.action.job
+   :members:
+
+ckan.logic.action.config_option
+===============================
+
+.. automodule:: ckan.logic.action.config_option
+   :members:
+
+ckan.logic.action.task_status
+=============================
+
+.. automodule:: ckan.logic.action.task_status
+   :members:
+
+ckan.logic.action.term_translation
+==================================
+
+.. automodule:: ckan.logic.action.term_translation
+   :members:
+
 
 
 ckanext.activity.logic.action

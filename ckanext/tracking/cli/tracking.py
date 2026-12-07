@@ -53,8 +53,7 @@ def update_all(start_date: Optional[str] = None):
         # No date given. See when we last have data for and get data
         # from 2 days before then in case new data is available.
         # If no date here then use 2011-01-01 as the start date
-        stmt = select(ts).order_by(ts.tracking_date.desc())
-        result = session.scalars(stmt).first()
+        result = session.query(ts).order_by(desc(ts.tracking_date)).first()
         if result:
             date = result.tracking_date
             date += datetime.timedelta(-2)
@@ -81,10 +80,13 @@ def _total_views():
     '''
     stmt = (
         select(
-            ts.package_id,
+            Package.id,
+            Package.name,
             func.coalesce(func.sum(ts.count), 0).label("total_views"),
         )
-        .group_by(ts.package_id)
+        .select_from(ts)
+        .join(Package, ts.package_id == Package.id)
+        .group_by(Package.id, Package.name)
         .order_by(desc("total_views"))
     )
 
@@ -97,11 +99,14 @@ def _recent_views(measure_from: datetime.date):
     '''
     stmt = (
         select(
-            ts.package_id,
+            Package.id,
+            Package.name,
             func.coalesce(func.sum(ts.count), 0).label("total_views"),
         )
+        .select_from(ts)
+        .join(Package, ts.package_id == Package.id)
         .where(ts.tracking_date >= measure_from)
-        .group_by(ts.package_id)
+        .group_by(Package.id, Package.name)
         .order_by(desc("total_views"))
     )
     return [

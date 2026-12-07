@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional, Union
 
-from flask import Blueprint
+from flask import Blueprint, current_app
 from flask.views import MethodView
 from ckan.common import asbool
 
@@ -472,9 +472,10 @@ class RegisterView(MethodView):
             else:
                 return base.render(u'user/logout_first.html')
 
-        # log the user in programatically
+        # log the user in programmatically
         userobj = model.User.get(user_dict["id"])
         if userobj:
+            regenerate_session()
             login_user(userobj)
             rotate_token()
         resp = h.redirect_to(u'user.me')
@@ -520,7 +521,8 @@ def rotate_token():
     field_name = config.get("WTF_CSRF_FIELD_NAME")
     if session.get(field_name):
         session.pop(field_name)
-        generate_csrf()
+
+    generate_csrf()
 
 
 def login() -> Union[Response, str]:
@@ -547,6 +549,7 @@ def login() -> Union[Response, str]:
         user_obj = authenticator.ckan_authenticator(identity)
         if user_obj:
             next = request.args.get('next', request.args.get('came_from'))
+            regenerate_session()
             if _remember:
                 from datetime import timedelta
                 duration_time = timedelta(milliseconds=int(_remember))
@@ -568,6 +571,12 @@ def login() -> Union[Response, str]:
     return base.render("user/login.html", extra_vars)
 
 
+def regenerate_session() -> None:
+    regenerate = getattr(current_app.session_interface, 'regenerate', None)
+    if regenerate is not None:
+        regenerate(session)
+
+
 def logout() -> Response:
     for item in plugins.PluginImplementations(plugins.IAuthenticator):
         response = item.logout()
@@ -577,13 +586,9 @@ def logout() -> Response:
     if not user:
         return h.redirect_to('user.login')
 
-    came_from = request.args.get('came_from', '')
     logout_user()
 
-    field_name = config.get("WTF_CSRF_FIELD_NAME")
-    if session.get(field_name):
-        session.pop(field_name)
-
+    came_from = request.args.get('came_from', '')
     if h.url_is_local(came_from):
         return h.redirect_to(str(came_from))
 
@@ -646,6 +651,17 @@ class RequestResetView(MethodView):
         except logic.NotAuthorized:
             base.abort(403, _(u'Unauthorized to request reset password.'))
 
+    def _send_notification(self, user_obj: 'model.User'):
+        notification_sent = False
+        for plugin in plugins.PluginImplementations(plugins.INotifier):
+            notification_sent = plugin.notify_about_topic(
+                notification_sent,
+                'request_password_reset',
+                {'user': user_obj}
+            )
+        if not notification_sent:
+            mailer.send_reset_link(user_obj)
+
     def post(self) -> Response:
         self._prepare()
 
@@ -707,9 +723,7 @@ class RequestResetView(MethodView):
         for user_obj in user_objs:
             log.info('Emailing reset link to user: %s', user_obj.name)
             try:
-                # FIXME: How about passing user.id instead? Mailer already
-                # uses model and it allow to simplify code above
-                mailer.send_reset_link(user_obj)
+                self._send_notification(user_obj)
                 signals.request_password_reset.send(
                     user_obj.name, user=user_obj)
             except mailer.MailerException as e:
@@ -775,8 +789,7 @@ class PerformResetView(MethodView):
             # Users can not change their own state, so we need another edit
             if (updated_user["state"] == model.State.PENDING):
                 patch_context: Context = {
-                    'user': logic.get_action("get_site_user")(
-                        {"ignore_auth": True}, {})["name"]
+                    'user': model.User.get_site_user().name
                 }
                 logic.get_action("user_patch")(
                     patch_context,
