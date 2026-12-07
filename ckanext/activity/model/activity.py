@@ -12,7 +12,6 @@ from sqlalchemy import (
     ForeignKey,
     or_,
     and_,
-    not_,
     text,
     select,
     literal,
@@ -48,7 +47,7 @@ class Activity(domain_object.DomainObject, BaseModel):
         Column("object_id", types.UnicodeText),
         Column("activity_type", types.UnicodeText),
         Column("data", _types.JsonDictType),
-        Column("permission_labels", types.Text),
+        Column("permission_labels", types.ARRAY(types.Text)),
     )
 
     # the line below handles cases when activity table was already loaded into
@@ -367,10 +366,10 @@ def package_activity_list(
     exclude_activity_types: Optional[list[str]] = None,
     user_permission_labels: Optional[list[str]] = None,
 ) -> list[Activity]:
-    """Return the given dataset (package)'s public activity stream.
+    """Return the given package's public activity stream.
 
-    Returns all activities about the given dataset, i.e. where the given
-    dataset is the object of the activity, e.g.:
+    Returns all activities about the given package, i.e. where the given
+    package is the object of the activity, e.g.:
 
     "{USER} created the dataset {DATASET}"
     "{USER} updated the dataset {DATASET}"
@@ -424,7 +423,7 @@ def _group_activity_query(group_id: Union[str, List[str]]) -> QActivity:
     """Return an SQLAlchemy query for all activities about group_id.
 
     Returns a query for all activities whose object is either the group itself
-    or one of the group's datasets.
+    or one of the group's packages.
 
     """
 
@@ -446,19 +445,19 @@ def _group_activity_query(group_id: Union[str, List[str]]) -> QActivity:
             # will not show up. This may not be desired but is consistent with
             # legacy behaviour.
             or_(
-                # active dataset in the group
+                # active package in the group
                 and_(
                     model.Member.group_id.in_(groups),
                     model.Member.state == "active",
                     model.Package.state == "active",
                 ),
-                # deleted dataset in the group
+                # deleted package in the group
                 and_(
                     model.Member.group_id.in_(groups),
                     model.Member.state == "deleted",
                     model.Package.state == "deleted",
                 ),
-                # (we want to avoid showing changes to an active dataset that
+                # (we want to avoid showing changes to an active package that
                 # was once in this group)
                 # activity the the group itself
                 Activity.object_id.in_(groups),
@@ -473,7 +472,7 @@ def _organization_activity_query(org_id: str) -> QActivity:
     """Return an SQLAlchemy query for all activities about org_id.
 
     Returns a query for all activities whose object is either the org itself
-    or one of the org's datasets.
+    or one of the org's packages.
 
     """
 
@@ -524,7 +523,7 @@ def group_activity_list(
 ) -> list[Activity]:
     """Return the given group's public activity stream.
 
-    Returns activities where the given group or one of its datasets is the
+    Returns activities where the given group or one of its packages is the
     object of the activity, e.g.:
 
     "{USER} updated the group {GROUP}"
@@ -583,7 +582,7 @@ def organization_activity_list(
 ) -> list[Activity]:
     """Return the given org's public activity stream.
 
-    Returns activities where the given org or one of its datasets is the
+    Returns activities where the given org or one of its packages is the
     object of the activity, e.g.:
 
     "{USER} updated the organization {ORG}"
@@ -649,8 +648,8 @@ def _activities_from_users_followed_by_user_query(
 def _activities_from_datasets_followed_by_user_query(
     user_id: str, limit: int
 ) -> QActivity:
-    """Return a query for all activities from datasets that user_id follows."""
-    # Get a list of the datasets that the user is following.
+    """Return a query for all activities from packages that user_id follows."""
+    # Get a list of the packages that the user is following.
     follower_objects = model.UserFollowingDataset.followee_list(user_id)
     if not follower_objects:
         # Return a query with no results.
@@ -668,7 +667,7 @@ def _activities_from_groups_followed_by_user_query(
     """Return a query for all activities about groups the given user follows.
 
     Return a query for all activities about the groups the given user follows,
-    or about any of the group's datasets. This is the union of
+    or about any of the group's packages. This is the union of
     _group_activity_query(group_id) for each of the groups the user follows.
 
     """
@@ -700,7 +699,7 @@ def activities_from_everything_followed_by_user(
     """Return activities from everything that the given user is following.
 
     Returns all activities where the object of the activity is anything
-    (user, dataset, group...) that the given user is following.
+    (user, package, group...) that the given user is following.
 
     """
     q = _activities_from_everything_followed_by_user_query(
@@ -833,11 +832,7 @@ def _activity_stream_get_filtered_users() -> list[str]:
     """
     users_list = config.get("ckan.hide_activity_from_users")
     if not users_list:
-        from ckan.logic import get_action
-
-        context: Context = {"ignore_auth": True}
-        site_user = get_action("get_site_user")(context, {})
-        users_list = [site_user.get("name")]
+        users_list = [config["ckan.site_id"]]
 
     return model.User.user_ids_for_name_or_id(users_list)
 
@@ -852,14 +847,26 @@ def _filter_activities_by_permission_labels(
 
     # `user_permission_labels` is None when user is sysadmin
     if user_permission_labels is not None:
-        # User can access non-package activities since they don't have labels
-        q = q.filter(
-            or_(
-                or_(Activity.activity_type.is_(None),
-                    not_(Activity.activity_type.endswith("package"))),
-                Activity.permission_labels.op('&&')(
-                    user_permission_labels)
-            )
+        # activitities that have permission labels. For now in includes package
+        # and resource views activities. If new activity types guarded by
+        # permission labels, like resource activities are added, include them
+        # into this filter.
+        with_permissions = or_(
+            Activity.activity_type.endswith("package"),
+            Activity.activity_type.endswith("resource view")
         )
+
+        # nowadays all activities have type, but old portals can include
+        # activities with empty type. This condition can be removed if you
+        # somehow manage to write a migration that maps untyped acctivities
+        # into some generic activity_type.
+        untyped = Activity.activity_type.is_(None)
+
+        # activities with permission labels overlapping labels of the current
+        # user. If someday all activities have permission labels, this is the
+        # only condition that will remain.
+        available = Activity.permission_labels.op('&&')(user_permission_labels)
+
+        q = q.filter(untyped | available | ~with_permissions)
 
     return q

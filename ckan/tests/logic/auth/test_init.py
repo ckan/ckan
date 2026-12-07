@@ -2,11 +2,10 @@
 
 import pytest
 
-import ckan.logic as logic
 import ckan.logic.auth as logic_auth
 import ckan.model as core_model
-import ckan.tests.helpers as helpers
-import ckan.tests.factories as factories
+from ckan import logic
+from ckan.tests import factories, helpers
 
 
 def _get_function(obj_type):
@@ -63,11 +62,10 @@ def test_get_group_object_id_none():
     _get_object_id_none("group")
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestInit(object):
     def test_get_package_object_with_id(self):
 
-        user_name = helpers.call_action("get_site_user")["name"]
+        user_name = core_model.User.get_site_user().name
         dataset = helpers.call_action(
             "package_create",
             context={"user": user_name},
@@ -80,7 +78,7 @@ class TestInit(object):
 
     def test_get_resource_object_with_id(self):
 
-        user_name = helpers.call_action("get_site_user")["name"]
+        user_name = core_model.User.get_site_user().name
         dataset = helpers.call_action(
             "package_create",
             context={"user": user_name},
@@ -100,7 +98,7 @@ class TestInit(object):
 
     def test_get_user_object_with_id(self):
 
-        user_name = helpers.call_action("get_site_user")["name"]
+        user_name = core_model.User.get_site_user().name
         stub = factories.User.stub()
         user = helpers.call_action(
             "user_create",
@@ -116,7 +114,7 @@ class TestInit(object):
 
     def test_get_group_object_with_id(self):
 
-        user_name = helpers.call_action("get_site_user")["name"]
+        user_name = core_model.User.get_site_user().name
         group = helpers.call_action(
             "group_create",
             context={"user": user_name},

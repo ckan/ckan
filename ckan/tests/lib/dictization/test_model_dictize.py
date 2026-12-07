@@ -18,9 +18,9 @@ from ckan.lib.navl.dictization_functions import validate
 from ckan.lib.dictization import model_dictize, model_save
 from ckan.lib.dictization.model_dictize import package_dictize, group_dictize
 from ckan.tests import factories
+from ckan.tests import helpers
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestGroupListDictize:
     def test_group_list_dictize(self):
         group = factories.Group.model()
@@ -122,7 +122,21 @@ class TestGroupListDictize:
         assert child_dict["groups"][0]["name"] == parent["name"]
 
 
-@pytest.mark.usefixtures("non_clean_db")
+@pytest.fixture
+def dataset_factory_cleanup():
+    created = []
+
+    def create_dataset(*args, **kwargs):
+        dataset = factories.Dataset(*args, **kwargs)
+        created.append(dataset["id"])
+        return dataset
+
+    yield create_dataset
+
+    for dataset_id in created:
+        helpers.call_action("dataset_purge", context={"ignore_auth": True}, id=dataset_id)
+
+
 class TestGroupDictize:
     def test_group_dictize(self):
         group_obj = factories.Group.model()
@@ -281,13 +295,13 @@ class TestGroupDictize:
         assert len(org["packages"]) == 1
         assert org["packages"][0]["name"] == package["name"]
 
-    def test_group_dictize_for_org_with_package_count(self):
+    def test_group_dictize_for_org_with_package_count(self, dataset_factory_cleanup):
         # group_list_dictize calls it like this by default
         org_obj = factories.Organization.model()
         other_org_ = factories.Organization()
         factories.Dataset(owner_org=org_obj.id)
         # only actual datasets should be returned
-        factories.Dataset(owner_org=org_obj.id, type="not_dataset")
+        dataset_factory_cleanup(owner_org=org_obj.id, type="not_dataset")
         factories.Dataset(owner_org=other_org_["id"])
         context = {
             "model": model,
@@ -329,7 +343,6 @@ class TestGroupDictize:
         assert org["package_count"] == 2
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestPackageDictize:
     def remove_changable_values(self, dict_):
         dict_ = copy.deepcopy(dict_)
@@ -583,7 +596,6 @@ def assert_equal_for_keys(dict1, dict2, *keys):
         )
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestTagDictize(object):
     """Unit tests for the tag_dictize() function."""
 
@@ -653,7 +665,6 @@ class TestVocabularyDictize(object):
             assert len(tag.get("packages", [])) == 0
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestPackageSchema(object):
     def remove_changable_columns(self, dict):
         for key, value in list(dict.items()):
