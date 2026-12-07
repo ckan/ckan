@@ -101,7 +101,7 @@ The main goal to execute a ckan shell command is IPython session with the applic
 There are three variables already populated into the namespace of the shell:
 
 •	**app** containing the Flask application
-•	**config** containing the CKAN config dictrionary
+•	**config** containing the CKAN config dictionary
 •	**model** module to access to the database using SQLAlchemy syntax
 
 **command:**
@@ -124,7 +124,7 @@ Example 1:
 
 .. parsed-literal::
 
- **In [2]:** from ckan.logic.action.get import package_show
+ **In [2]:** from ckan.logic.action.package import package_show
 
  **In [3]:** package_show({"model": model}, {"id": "api-package-1"})
  **Out[3]:**
@@ -285,6 +285,7 @@ Usage
   ckan config search [PATTERN]         - Print all declared config options that match pattern.
   ckan config undeclared               - Print config options that has no declaration.
   ckan config validate                 - Validate global configuration object against declaration.
+  ckan config show [NAMES...]          - Show values for specified or all(if ``NAMES`` is empty) config options.
 
 
 
@@ -315,7 +316,7 @@ Usage
 
 .. parsed-literal::
 
- ckan datapusher resubmit    - Resubmit udated datastore resources
+ ckan datapusher resubmit    - Resubmit updated datastore resources
  ckan datapusher submit      - Submits resources from package
 
 
@@ -352,7 +353,7 @@ db: Manage databases
 
 .. parsed-literal::
 
- ckan db clean               - Clean the database
+ ckan db clean               - Clean the database and search index
  ckan db downgrade           - Downgrade the database
  ckan db duplicate_emails    - Check users email for duplicate
  ckan db init                - Initialize the database
@@ -361,6 +362,7 @@ db: Manage databases
  ckan db version             - Returns current version of data schema
  ckan db history             - Print list of migrations
  ckan db export-migration    - Generate SQL executed during DB migration
+ ckan db check               - Check if database schema matches definition of models.
 
 See :doc:`database-management`.
 
@@ -641,11 +643,11 @@ computer to reindex faster
 
  ckan -c |ckan.ini| search-index rebuild-fast
 
-There is also an option to clear the whole index first and then rebuild it with all datasets:
+.. note::
 
-.. parsed-literal::
-
- ckan -c |ckan.ini| search-index rebuild --clear
+   As of CKAN 2.12, the ``--clear`` option has been removed from
+   ``search-index rebuild``. The command now automatically clears orphaned
+   packages after rebuilding instead of clearing the entire index beforehand.
 
 There are other search related commands, mostly useful for debugging purposes
 
@@ -654,6 +656,7 @@ There are other search related commands, mostly useful for debugging purposes
  ckan search-index check                  - checks for datasets not indexed
  ckan search-index show DATASET_NAME      - shows index of a dataset
  ckan search-index clear [DATASET_NAME]   - clears the search index for the provided dataset or for the whole ckan instance
+ ckan search-index clear-orphans          - clears orphaned packages from the search index
 
 
 sysadmin: Give sysadmin rights
@@ -757,3 +760,23 @@ Usage
  ckan views --no-default-filters
  ckan views --search (-s)         - Set Search
  ckan views --yes (-y)
+
+
+files: Manage storages and files
+=========================================
+
+Usage
+
+.. parsed-literal::
+
+ ckan file adapters [--with-docs] [--with-configuration]         - show all awailable storage adapters
+ ckan file storage list [-v]                                     - show all configured storages
+ ckan file storage scan                                          - iterate over all files available in storage
+ ckan file storage transfer SRC DEST [--location ...] [--remove] - move files between storages
+ ckan file storage remove-files                                  - remove all files from the storage
+ ckan file stats overview                                        - general information about storage usage
+ ckan file stats types                                           - files distribution by MIME type
+ ckan file stats owner                                           - files distribution by owner
+ ckan file stream FILE_ID -o OUTPUT                              - stream content of the file
+ ckan file maintain empty-owner                                  - manage files that have no owner
+ ckan file maintain missing-files                                - manage files that do not exist in storage

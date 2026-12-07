@@ -9,23 +9,850 @@ Changelog
 
 .. towncrier release notes start
 
-v.2.12.0 (Not yet released)
-===========================
+v.2.12.1 2026-10-28
+===================
 
 Migration notes
 ---------------
 
-* Going forward, if both ``ckan.upload.[type].mimetypes`` and
-  ``ckan.upload.[type].types`` are empty, no uploads will be allowed
-  for this object type (e.g. ``user`` or ``group``). It previoulsy
-  meant that all file types were allowed. To keep the old behaviour use
-  the string ``*`` as value in both options (this is dangerous and
-  **not** recommended).
+- This version requires a requirements upgrade on source installations
+- Resource Views can no longer be previewed in the resource view form unless they
+  don't provide their own iframe in the view template. This only applies to views with
+  the ``iframed: True`` setting.
+
+Bugfixes
+--------
+
+- `GHSA-wg5m-39wv-h9q4 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-wg5m-39wv-h9q4>_`: Stored XSS vector via field name in DataTables view
+- `GHSA-gc3w-w5vv-w2vc (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-gc3w-w5vv-w2vc>_`: member_list discloses IDs of private datasets to unauthenticated user
+- `GHSA-xj2r-hpg6-375c (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-xj2r-hpg6-375c>_`: Exposure of private dataset identifiers via Solr parameters
+- `GHSA-hr6p-cwrr-4gg2 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-hr6p-cwrr-4gg2>_`: resource_view_update permission check bypass
+- `GHSA-3h7g-fpc6-9vc9 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-3h7g-fpc6-9vc9>_`: Forgeable user/login
+- `GHSA-34rr-qrr4-397f (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-34rr-qrr4-397f>_`: Unauthenticated SQL injection in `datastore_search`
+- `CVE-2026-115579  <https://github.com/ckan/ckan/security/advisories/GHSA-5f35-225m-5mg7>`_: Unauthenticated reflected XSS via `webpage_view`
+- Resource view activities have the same permission labels as the corresponding dataset. (`#9611
+  <https://github.com/ckan/ckan/pull/9611>`_)
+- Skip the Data Explorer view when there are field errors, instead of breaking
+  the whole resource view page (`#9529
+  <https://github.com/ckan/ckan/pull/9529>`_)
+- Add an index on ``tracking_summary`` (``package_id``, ``tracking_date``)
+  (`#9538 <https://github.com/ckan/ckan/pull/9538>`_)
+- Fix ``dataset_purge`` failing with an ``IntegrityError`` for datasets that
+  have collaborators. (`#9576 <https://github.com/ckan/ckan/pull/9576>`_)
+- Remove redundant queries and a function-local import from ``dataset_purge``.
+  (`#9577 <https://github.com/ckan/ckan/pull/9577>`_)
+- Fix datastore_upsert method=insert (and datastore_create) records_row error
+  value.
+  Used to always report last row regardless of which record contained the
+  error. (`#9587 <https://github.com/ckan/ckan/pull/9587>`_)
+
+v.2.12.0 2026-08-26
+===================
+
+Overview
+--------
+- CKAN 2.12 supports Python 3.10 and later
+- This version requires a requirements upgrade on source installations
+- This version requires a database upgrade with ``ckan db upgrade``.
+- This version requires the DataStore database to be updated by
+  running the SQL script produced by ``ckan datastore set-permissions``.
+- Make sure to check the :ref:`migration-notes-2.12`
+
+
+Major features
+--------------
+
+New **Midnight Blue** theme available. This theme will become the default in 3.0.
+
+- ``midnight_blue`` templates and public folders for new UI can be enabled in
+  the config with two settings
+  (`#8420 <https://github.com/ckan/ckan/pull/8420>`_):
+
+  .. code:: ini
+
+    ckan.base_public_folder = public-midnight-blue
+    ckan.base_templates_folder = templates-midnight-blue
+
+Files are now **first-class entities** and can be uploaded and managed separately
+from resources. Multiple file storage options are available and may be used
+simultaneously.
+
+- Added support of file storages: :ref:`using-configured-storages`.
+
+  When either ``default`` storage, or individual storages for resource, group,
+  user and admin uploads are configured, :py:class:`~ckan.lib.uploader.Upload`
+  and :py:class:`~ckan.lib.uploader.ResourceUpload` are replaced by
+  :py:class:`~ckan.lib.uploader.FKUpload` and
+  :py:class:`~ckan.lib.uploader.FKResourceUpload`. These new classes use
+  configurable storages and serve the role of the bridge between classic file
+  management system in CKAN and the new one.
+  (`#8745 <https://github.com/ckan/ckan/pull/8745>`_)
+
+- New `file management API actions
+  <https://docs.ckan.org/en/latest/api/index.html#ckan-logic-action-file>`_
+  (`#9026 <https://github.com/ckan/ckan/pull/9026>`_)
+
+New DataStore **keyset pagination** and **advanced filtering** are powerful tools for
+working with large tabular datasets.
+
+- Advanced DataStore filters + fast ``datastore_search`` pagination
+
+  - ``datastore_search`` and ``datastore_delete`` ``filters`` now accept
+    range values and nested AND and OR operations
+  - ``datastore_search`` now returns a ``next_page`` value with
+    filters that can be used for fast keyset pagination when
+    ``"include_next_page": true`` is passed and the records
+    are sorted by their ``_id`` field
+  - datastore dump endpoint now uses fast keyset pagination to more
+    quickly stream large datasets as CSV, JSON, etc.
+    (`#9027 <https://github.com/ckan/ckan/pull/9027>`_)
+
+CKAN UI, updates and queries are **much faster** and dataset and DataStore tables
+use **less storage** in this release.
+
+- Dataset search page facets, sorting and pagination is now faster and no longer
+  requires page reloads. (`#8914 <https://github.com/ckan/ckan/pull/8914>`_)
+
+- Applying filters and paginating through activities now avoids refreshing the page
+  and is much faster.  (`#8129 <https://github.com/ckan/ckan/pull/8129>`_)
+
+- API tokens are now managed faster, without requiring page reloads (`#8728
+  <https://github.com/ckan/ckan/pull/8728>`_)
+
+- Updating dataset metadata is now significantly faster, especially for
+  datasets with many resources, because unchanged resources are no longer
+  revalidated. (`#5713 <https://github.com/ckan/ckan/pull/5713>`_)
+
+- Package Group and Organization models now store extra fields as JSONB
+  for faster updates and reduced storage. (`#8273
+  <https://github.com/ckan/ckan/pull/8273>`_)
+
+- Simplify package indexing by updating index from logic layer instead of an
+  ``IDomainObjectModification`` plugin. Also makes ``package_update`` faster
+  (`#8395 <https://github.com/ckan/ckan/pull/8395>`_)
+
+- Calculating the exact number of rows for large tables dominates the time
+  required to return results from ``datastore_search``. The counts of rows
+  is now computed and cached in the background after every modification so
+  that it can be relied on for much faster search results. (`#9234
+  <https://github.com/ckan/ckan/pull/9234>`_)
+
+- DataStore full text field index field types may now be configured with
+  :ref:`ckan.datastore.default_fts_index_field_types`. The default is an empty
+  list which avoids creating separate full text indexes for any
+  individual columns. The whole-row full text index still exists for all tables.
+
+  Use the ``ckan datastore fts-index`` command to remove existing column indexes
+  and reclaim database space. (`#5847 <https://github.com/ckan/ckan/pull/5847>`_)
+
+**Scheduled jobs** let CKAN work smarter and skip repeated updates.
+
+- Faster dataset metadata updates by detecting changes and only updating
+  resource metadata when dataset fields defined by
+  ``IDatasetForm.resource_validation_dependencies`` have changed (default: None).
+- Activities are created and ``metadata_modified`` updated only if there is a
+  real change.
+- ``metadata_modified`` may now be set by sysadmins which is useful for
+  harvesting or mirroring.
+- ``ckan jobs worker`` CLI now runs a scheduler by default to enqueue
+  scheduled jobs. Use ``--no-scheduler`` to disable the scheduler on this
+  worker. Only one worker can run as a scheduler for each queue so this
+  option may be used on secondary workers.
+
+  ``datastore_create``, ``datastore_upsert`` and ``datastore_delete`` now
+  schedule a job to patch the corresponding resource's ``last_modified``
+  value for datastore-first resources. A scheduled job is used to
+  reduce duplicated metadata updates that would slow down these
+  operations. (`#8980 <https://github.com/ckan/ckan/pull/8980>`_)
+
+Richer APIs report back the **actual changes** made enabling tighter integration
+with other systems.
+
+- ``package_update`` and actions that call it now report whether there was a
+  real change by adding the package id to a new changed_entities context value
+  or changed_entities envelope value for API calls. (`#8407
+  <https://github.com/ckan/ckan/pull/8407>`_)
+
+- ``datastore_create``, ``datastore_upsert``, and ``datastore_delete`` now
+  accept a ``"include_records": true`` parameter to return the *actual* data
+  inserted, updated or deleted in the response including the ``_id`` values
+  and any transformations. (default: ``false``)
+
+  ``datastore_upsert`` no longer includes a copy of the passed ``records``
+  in the response.  (`#8684
+  <https://github.com/ckan/ckan/pull/8684>`_)
+
 
 Minor changes
 -------------
 
-- Remove helper ``get_site_statistics()`` (#8705)
+- Saving a draft dataset is now called "Publish" and an "Unpublish" button is
+  available to move an active dataset back to the draft state. (`#8308
+  <https://github.com/ckan/ckan/pull/8308>`_)
+- Publishing a dataset now does an extra error check, so validators that only
+  apply rules to fields for published datasets (e.g. required-only-when-published)
+  will be properly displayed. (`#8308
+  <https://github.com/ckan/ckan/pull/8308>`_)
+- The internal ``allow_partial_update`` context parameter has been removed.
+  Now normal API users may call ``package_update`` without passing resources and the
+  existing resources will remain untouched instead of being deleted.
+- Sysadmins can no longer demote themselves or the system user. (`#8155
+  <https://github.com/ckan/ckan/pull/8155>`_)
+- Activity plugin now adds an activity tab to the sysadmin panel to purge old
+  activities (predefined options: older than a day/month/year, or delete all).
+  Additionally there is a new CLI command ``ckan clean activities`` with
+  multiple options and an ``activity_delete`` action. (`#8189
+  <https://github.com/ckan/ckan/pull/8189>`_)
+- New interface ``INotifier`` allows notifications beyond simple emails. (`#8200
+  <https://github.com/ckan/ckan/pull/8200>`_)
+- Add ``--max-idle-time`` to the ``ckan jobs worker`` command. (`#8240
+  <https://github.com/ckan/ckan/pull/8240>`_)
+- Adds ``argmode`` to the ``datastore_function_create`` action, allowing
+  custom DataStore SQL functions to support ``inout`` and ``output`` parameters.
+  (`#8279
+  <https://github.com/ckan/ckan/pull/8279>`_)
+- Added a schema and validators for the Perform Password Reset form. (`#8292
+  <https://github.com/ckan/ckan/pull/8292>`_)
+- DataTables view column visibility modal now has ``Show All`` and ``Hide All``
+  buttons and fixes for responsive issues. (`#8341
+  <https://github.com/ckan/ckan/pull/8341>`_)
+- DataStore field names/IDs are now validated at the schema level. Control
+  characters are no longer allowed in DataStore field names/IDs. (`#8342
+  <https://github.com/ckan/ckan/pull/8342>`_)
+- New CKAN logo is used by ``midnight-blue`` theme.
+- New helpers ``endpoint_from_url`` and ``page_is_active``. (`#8492
+  <https://github.com/ckan/ckan/pull/8492>`_)
+- ``datastore_info``: new ``include_meta`` and ``include_fields_schema`` parameters
+  that may be set to ``False`` to avoid computing table size, index size, row
+  count, aliases or per-field index, unique and notnull status (`#8589
+  <https://github.com/ckan/ckan/pull/8589>`_)
+- Allow plugins to set user IDs during user creation. (`#8609
+  <https://github.com/ckan/ckan/pull/8609>`_)
+- Allow plugins to change the user names during ``user_patch`` or
+  ``user_update``, and retrieve restricted properties like ``email`` or ``apikey``
+  from ``user_show``. (`#8622
+  <https://github.com/ckan/ckan/pull/8622>`_)
+- :ref:`ckan.user.unique_email_states` setting can be used to specify statuses of user
+  accounts that are used for checking uniqueness of the email during
+  registration. After changing the value of the option, run ``ckan db
+  duplicate_emails`` CLI command to verify that all existing emails are still
+  unique. (`#8626 <https://github.com/ckan/ckan/pull/8626>`_)
+- ``datatablesview`` plugin now uses the default DataTables responsive view
+  (hidden columns folded below each row) instead of a custom modal dialog.
+  For the old responsive modal behaviour set:
+  ``ckan.datatables.responsive_modal = true`` (`#8754
+  <https://github.com/ckan/ckan/pull/8754>`_)
+- ``IDatasetForm`` and ``IGroupForm`` plugins may now override the new
+  ``search_template_htmx`` and ``read_template_htmx`` methods to control which
+  parts of the page are updated when new search results are displayed.
+  (`#8914 <https://github.com/ckan/ckan/pull/8914>`_)
+- New reusable ``ckan.toast`` module that displays Bootstrap 5 toast
+  notifications across CKAN (`#9016 <https://github.com/ckan/ckan/pull/9016>`_)
+- New reusable ``ckan.confirm`` module that displays Bootstrap 5 confirmation
+  modal windows across CKAN (`#9018 <https://github.com/ckan/ckan/pull/9018>`_)
+- New helper to display Datastore action buttons based on theme being used
+  (i.e.
+  not displaying buttons on "Midnight blue" theme, displaying on default
+  theme). (`#9041 <https://github.com/ckan/ckan/pull/9041>`_)
+- CKAN config options are not shared with Flask application by default. To pass
+  option into Flask application(for example, when configuring Flask extension),
+  add ``flask: true`` to the declaration of the config option. (`#9068
+  <https://github.com/ckan/ckan/pull/9068>`_)
+- New resource icons for common AI/ML and geospatial formats, including:
+  parquet, md, tif, pmtiles, atx, dbf, fgb, gpkg, py, gz, shp, shx, and ipynb.
+  (`#9170 <https://github.com/ckan/ckan/pull/9170>`_)
+- DataStore's global public tables, previously only ``_table_metadata``,
+  are now configurable with :ref:`ckan.datastore.public_table_search` (`#9298
+  <https://github.com/ckan/ckan/pull/9298>`_)
+- Configuration options can be declared with ``nullable`` flag, which set their
+  value to ``None`` when option is missing from the config file. (`#9308
+  <https://github.com/ckan/ckan/pull/9308>`_)
+- New CLI command that reports discrepancies between the real DB schema and
+  model definition: ``ckan db check`` (`#9355
+  <https://github.com/ckan/ckan/pull/9355>`_)
+- New config option :ref:`ckan.webassets.debug` that controls aggregation logic
+  of webassets. When it's disabled(default), webassets are aggregated and served
+  from :ref:`ckan.webassets.path`.
+  When it's enabled, every source file of asset is served separately, allowing
+  easier front-end debugging but substantially increasing the number of additional
+  requests.
+  (`#9379 <https://github.com/ckan/ckan/pull/9379>`_)
+- Login by email is now case-insensitive.
+  (`#8626 <https://github.com/ckan/ckan/pull/8626>`_)
+- The ``include_users`` parameter to ``organization_show`` and
+  ``group_show`` actions now default to False regardless of the
+  :ref:`ckan.auth.public_user_details` configuration setting. (`#9232
+  <https://github.com/ckan/ckan/pull/9232>`_)
+- Improved ``organization_list`` / ``group_list`` API performance with
+  ``"all_fields": true``, resulting in faster load times for Organization/Group List
+  Pages. (`#9278 <https://github.com/ckan/ckan/pull/9278>`_)
+- DataStore now returns milliseconds from timestamp columns by default. To restore
+  the old behavior set :ref:`ckan.datastore.ms_in_timestamp` to ``false``.
+  (`#8202 <https://github.com/ckan/ckan/pull/8202>`_)
+- New config option :ref:`ckan.uploads_enabled` that can be used to
+  disable all uploads. (`#8977 <https://github.com/ckan/ckan/pull/8977>`_)
+- Logging configuration no longer needs to be defined in the configuration ini
+  file when extending a base configuration file. Base logging settings will be
+  used unless the overridden by a higher level configuration file. (`#9002
+  <https://github.com/ckan/ckan/pull/9002>`_)
+- New ``IAuthenticator.identify_user`` method can be used to assign a User
+  object to the current session.
+  (`#8636 <https://github.com/ckan/ckan/pull/8636>`_)
+- ``job_list`` action returns 200 jobs by default.  Use ``limit`` or
+  ``ckan.jobs.default_list_limit`` config option to modify this limit. (`#8070
+  <https://github.com/ckan/ckan/pull/8070>`_)
+- ``user_with_token`` / ``sysadmin_with_token`` factory fixtures added to test
+  suite. (`#7631 <https://github.com/ckan/ckan/pull/7631>`_)
+- Update settings and readme for running cypress tests locally with the
+  test-infrastructure docker compose configuration (`#8724
+  <https://github.com/ckan/ckan/pull/8724>`_)
+- Reintroduced ``email_is_unique`` validator.
+  (`#7723 <https://github.com/ckan/ckan/pull/7723>`_)
+- Add the site user ``id`` to the ``get_site_user`` function response (`#8386
+  <https://github.com/ckan/ckan/pull/8386>`_)
+- Add ``--create`` option to ``ckan sysadmin add`` command to automatically create
+  the user if it doesn't exist (`#8673
+  <https://github.com/ckan/ckan/pull/8673>`_)
+- Register per-test plugin using ``provide_plugin`` fixture or ``ckan_plugin``
+  mark. (`#8786 <https://github.com/ckan/ckan/pull/8786>`_)
+- Extension generator now generates linting workflow using ruff. (`#8969
+  <https://github.com/ckan/ckan/pull/8969>`_)
+- Replace usage of ``pkg_resources.iter_entry_points``, update exception message
+  (`#8992 <https://github.com/ckan/ckan/pull/8992>`_)
+- Expose ``NotFound`` exception in plugins toolkit for consistency with core
+  extensions (it's the same exception as the existing ``ObjectNotFound``) (`#8996
+  <https://github.com/ckan/ckan/pull/8996>`_)
+- Update Twitter to X in CKAN templates. (`#9036
+  <https://github.com/ckan/ckan/pull/9036>`_)
+- Added ``remove_locale_from_url()`` and ``remove_root_path_from_url()`` template
+  helpers (`#9093 <https://github.com/ckan/ckan/pull/9093>`_)
+- Follow and unfollow actions now call their respective authentication
+  methods (`#9229 <https://github.com/ckan/ckan/pull/9229>`_)
+- datatablesview's ``lastView`` local storage key is now suffixed with the view
+  ID,
+  allowing each DataTable view to respect its given ``responsive-flag``. (`#8209
+  <https://github.com/ckan/ckan/pull/8209>`_)
+- Improved JS translations documentation (`#8927
+  <https://github.com/ckan/ckan/pull/8927>`_)
+- Use pglast instead of sqlparse to sanitize datastore_search_sql input (`#9475
+  <https://github.com/ckan/ckan/pull/9475>`_)
+- HTML cleaning is done with ``nh3`` instead of ``bleach`` from now on.
+  More tags and attributes are allowed by default and ``clean_html`` now strips
+  unknown tags instead of escaping HTML-entities.
+  ``render_markdown`` with ``allow_html=False`` now strips ``script`` and
+  ``style`` tags alongside with  their content; previously, only the tag was
+  removed, while content was kept. (`#9472
+  <https://github.com/ckan/ckan/pull/9472>`_)
+
+
+Bugfixes
+--------
+
+- `GHSA-8frv-ccr7-4m2p (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-8frv-ccr7-4m2p>`_: Stored XSS via resource fields in Text view
+- `CVE-2026-115577 <https://github.com/ckan/ckan/security/advisories/GHSA-5r6j-4c43-7mx6>`_: Unauthenticated nested Solr QParser allowlist bypass in ``package_search``
+- `CVE-2026-104771 <https://github.com/ckan/ckan/security/advisories/GHSA-73fv-x47v-f4j5>`_: Authenticated stacked SQL injection in ``datastore_create``
+- `CVE-2026-104770 <https://github.com/ckan/ckan/security/advisories/GHSA-8hw7-23gj-5599>`_: datastore_search_sql Authorization Bypass
+- `CVE-2026-104772 <https://github.com/ckan/ckan/security/advisories/GHSA-3g5q-3wf6-p8rc>`_: ``markdown_extract()`` Stored XSS on Dataset Listings
+- `CVE-2026-104773 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-6499-jgj4-2wpf>`_: Session Fixation in Registration View
+- `CVE-2026-84986 <https://github.com/ckan/ckan/security/advisories/GHSA-jgwg-vp4m-5xw5>`_: Exposure of private metadata via follow API actions
+- `CVE-2026-84985 <https://github.com/ckan/ckan/security/advisories/GHSA-p5rh-49m9-56vx>`_: Stored XSS vector via resource name in DataTables view
+- Fix "Option lang is not declared" warning at application startup. (`#8777
+  <https://github.com/ckan/ckan/pull/8777>`_)
+- Logout link changed to a POST submit so it interacts properly with caching
+  and CSRF (`#7892 <https://github.com/ckan/ckan/pull/7892>`_)
+- Activity performance fix replaces unions with ``in(list)`` and activity outer join
+  to packages with subselects. (`#7903 <https://github.com/ckan/ckan/pull/7903>`_)
+- DataTable columns now automatically re-fit after sorting. (`#8065
+  <https://github.com/ckan/ckan/pull/8065>`_)
+- Only show the count of an org's datasets on the dashboard organization list
+  (not harvesters, showcases, etc.). (`#8082
+  <https://github.com/ckan/ckan/pull/8082>`_)
+- Fix 403 error when a user removes themselves from a group (`#8256
+  <https://github.com/ckan/ckan/pull/8256>`_)
+- ``ckan db upgrade`` can now be used after ``ckan db create-from-model`` (`#8336
+  <https://github.com/ckan/ckan/pull/8336>`_)
+- DataStore dump XML format now conforms field names to XML element name
+  conventions. (`#8340 <https://github.com/ckan/ckan/pull/8340>`_)
+- ``ckan db clean`` and ``ckan search-index rebuild`` now remove orphaned
+  entries from search index (`#8347 <https://github.com/ckan/ckan/pull/8347>`_)
+- Fix error message when creating a new user with an existing user name.
+  (`#8388 <https://github.com/ckan/ckan/pull/8388>`_)
+- Fix display of social media links on resource when ckanext-scheming is in
+  use. (`#8454 <https://github.com/ckan/ckan/pull/8454>`_)
+- Add public folder to extension template (`#8565
+  <https://github.com/ckan/ckan/pull/8565>`_)
+- Fix language code in ``html`` tag ``lang`` attribute to use BCP-47
+  with a new ``unix_locale_to_bcp47`` template helper function. (`#8698
+  <https://github.com/ckan/ckan/pull/8698>`_)
+- Fix argument parsing inside ``ckan search-index clear-orphans`` CLI command.
+  (`#8750 <https://github.com/ckan/ckan/pull/8750>`_)
+- Fixed slightly too large slug edit button, as ``.btn-xs`` was dropped from
+  Bootstrap. (`#8835 <https://github.com/ckan/ckan/pull/8835>`_)
+- Fix for historical versions of a custom dataset types using
+  the ``IDatasetForm`` interface. (`#8875
+  <https://github.com/ckan/ckan/pull/8875>`_)
+- Prevent layout shifting in header when logo loads (`#8905
+  <https://github.com/ckan/ckan/pull/8905>`_)
+- Fix for ``datastore_search_sql`` and multithreaded environments. (`#8929
+  <https://github.com/ckan/ckan/pull/8929>`_)
+- Fix server error if session data was not properly encoded (`#8939
+  <https://github.com/ckan/ckan/pull/8939>`_)
+- Remove user data from ``stats`` if the :ref:`ckan.auth.public_user_details`
+  setting is set to ``False``. (`#9030
+  <https://github.com/ckan/ckan/pull/9030>`_)
+- Fix context passed to Table Designer
+  from ``resource_create`` and ``resource_update`` (`#9057
+  <https://github.com/ckan/ckan/pull/9057>`_)
+- Fix handling of plugin order for ``ITemplateHelpers`` to align with
+  ``add_template_directory`` precedence again (first plugin wins). (`#9069
+  <https://github.com/ckan/ckan/pull/9069>`_)
+- Fix the font of the sort indicator in datatablesview (`#9078
+  <https://github.com/ckan/ckan/pull/9078>`_)
+- Fix Preview for resource view create/update pages (`#9128
+  <https://github.com/ckan/ckan/pull/9128>`_)
+- Add handling for ``ObjectNotFound`` to Datapusher: delete-datastore route (`#9130
+  <https://github.com/ckan/ckan/pull/9130>`_)
+- Fix auth check for ``resource_view_reorder`` (`#9131
+  <https://github.com/ckan/ckan/pull/9131>`_)
+- Fix performance issue with DataStore dump startup time affecting large tables (`#9144
+  <https://github.com/ckan/ckan/pull/9144>`_)
+- Enable using helpers that were overridden by plugins in ``model_dictize.py``
+  (`#9155 <https://github.com/ckan/ckan/pull/9155>`_)
+- Fix for markdown_extract tag removal bug (`#9162
+  <https://github.com/ckan/ckan/pull/9162>`_)
+- Fix ``organization_purge`` reporting deleted datasets. (`#9167
+  <https://github.com/ckan/ckan/pull/9167>`_)
+- Fix SMTP TLS error with embedded port (`#9186
+  <https://github.com/ckan/ckan/pull/9186>`_)
+- Display correct errors and leave resource form empty when dataset validation
+  errors
+  are triggered by publishing a dataset (setting state=active) (`#9202
+  <https://github.com/ckan/ckan/pull/9202>`_)
+- Use ``h2`` in sidebar instead of ``h1`` as pages should only have one ``h1`` (`#9219
+  <https://github.com/ckan/ckan/pull/9219>`_)
+- Fix an issue with Resources not uploading new files during ``package_update``
+  (`#9265 <https://github.com/ckan/ckan/pull/9265>`_)
+- Fix ``get_param_int`` helper to return ``0`` instead of ``10`` when the given
+  parameter is not available or cannot be parsed as an integer.
+  (`#9281 <https://github.com/ckan/ckan/pull/9281>`_)
+- Capture the ``undefined_table`` psql error if a DataStore resource table was
+  removed. (`#9286 <https://github.com/ckan/ckan/pull/9286>`_)
+- Fix error when creating an extension by calling cookiecutter directly.
+  (`#9296 <https://github.com/ckan/ckan/pull/9296>`_)
+- Fixed duplicated ``root_path`` in webassets when assets directory is public
+  directory and debug mode is used or ``cssrewrite`` is present in filters. (`#9300
+  <https://github.com/ckan/ckan/pull/9300>`_)
+- Fix ``organization_delete`` incorrectly failing for organizations with no
+  datasets when ``ckan.auth.create_unowned_dataset`` is disabled. (`#9311
+  <https://github.com/ckan/ckan/pull/9311>`_)
+- Fix DataStore distinct queries with limit/offset (`#9365
+  <https://github.com/ckan/ckan/pull/9365>`_)
+- Fix organization admins not being allowed to invite new users when public
+  registration is closed (`#9369 <https://github.com/ckan/ckan/pull/9369>`_)
+- Use case-insensitive email search when requesting password reset. (`#9370
+  <https://github.com/ckan/ckan/pull/9370>`_)
+- Add the missing CSRF token (``h.csrf_input()``) to the Table Designer
+  add-row, edit-row and delete-rows forms (`#9372
+  <https://github.com/ckan/ckan/pull/9372>`_)
+- Return a 404 response instead of a 500 error when opening a resource edit
+  page for a dataset that does not exist. (`#9375
+  <https://github.com/ckan/ckan/pull/9375>`_)
+- Reindex datasets after ``member_create`` and ``member_delete`` change package
+  group memberships, ensuring group pages show the correct datasets. (`#9381
+  <https://github.com/ckan/ckan/pull/9381>`_)
+- Fix resource form allowing creation of completely empty resources. (`#9397
+  <https://github.com/ckan/ckan/pull/9397>`_)
+- Always return dataset with the current ``site_id`` when searching by dataset id
+  (`#9422 <https://github.com/ckan/ckan/pull/9422>`_)
+- DataStore auth function fix (`#9021 <https://github.com/ckan/ckan/pull/9021>`_)
+- Clear CSRF token from session when logging out programmatically. (`#9049
+  <https://github.com/ckan/ckan/pull/9049>`_)
+- Pass ``about_formatted`` to user info snippet to display this value in the sidebar. (`#9148
+  <https://github.com/ckan/ckan/pull/9148>`_)
+- Fix missing string translation for ``Searching...`` in the Select2 JS autocomplete
+  module. (`#9184 <https://github.com/ckan/ckan/pull/9184>`_)
+- Fix server errors on badly formatted requests (`#9201
+  <https://github.com/ckan/ckan/pull/9201>`_)
+- Remove unused ``ckan.static_max_age`` config option (`#9005
+  <https://github.com/ckan/ckan/pull/9005>`_)
+- Avoid exceptions in tracking extension when dataset fields are missing
+  (`#8499 <https://github.com/ckan/ckan/pull/8499>`_)
+- Renamed ``.btn-default`` to ``.btn-secondary`` due to Bootstrap conventions. (`#8611
+  <https://github.com/ckan/ckan/pull/8611>`_)
+- Allow users to follow and unfollow groups and organizations when
+  ``ckan.auth.public_user_details`` is disabled. (`#9394
+  <https://github.com/ckan/ckan/pull/9394>`_)
+
+
+.. _migration-notes-2.12:
+
+Migration notes
+---------------
+
+- The minimum Python version supported is Python 3.10
+  (`#8998 <https://github.com/ckan/ckan/pull/8998>`_)
+- The ``migrate_package_activity.py`` script and revision tables have been
+  removed. Migrate your revision data to activities before upgrading to this
+  version or the revision history will be lost. (`#8319
+  <https://github.com/ckan/ckan/pull/8319>`_)
+- The ``ckan datastore set-permissions`` SQL must be run
+  against an existing datastore database to define the new
+  ``fast_table_row_count`` function. (`#9234
+  <https://github.com/ckan/ckan/pull/9234>`_)
+- Extensions must now include the :ref:`CSRF
+  protection <csrf_best_practices>` snippet in their forms.
+  The ``ckan.csrf_protection.ignore_extensions`` config option has been removed.
+  (`#8918 <https://github.com/ckan/ckan/pull/8918>`_)
+- The unique user email index is now case insensitive. This will prevent
+  duplicate user emails that use different
+  cases. Use the ``ckan db duplicate_emails`` command to confirm any
+  duplicate users you may have in your site. (`#9178
+  <https://github.com/ckan/ckan/pull/9178>`_)
+- Setting  ``debug=true`` in your configuration does no longer make assets files to
+  be served individually. To enable this in a development environment you need to use
+  the new :ref:`ckan.webassets.debug` config option (disabled by default).
+  When it's enabled, every asset file is served separately, allowing
+  easier front-end debugging but substantially increasing the number of additional
+  requests. (`#9379 <https://github.com/ckan/ckan/pull/9379>`_)
+
+
+
+
+Removals and deprecations
+-------------------------
+
+- Updating dataset metadata no longer revalidates unchanged resources.
+  This change will affect custom validation rules that access
+  resource metadata from dataset or other resource validators:
+
+  - only changed resources are passed to validation
+  - flattened data the validators receive won't include unchanged resources
+
+  This change does not affect validation of resource fields that depend on
+  package fields. Package metadata fields are always available in flattened
+  data. (`#5713 <https://github.com/ckan/ckan/pull/5713>`_)
+- The ``form_to_db_*`` and ``db_to_form_*`` methods of the ``IGroupForm``
+  interface have been replaced by ``create_group_schema()``,
+  ``update_group_schema()`` and ``show_group_schema()``. (`#9050
+  <https://github.com/ckan/ckan/pull/9050>`_)
+- ``PackageExtra`` and ``GroupExtra`` tables have been removed. Code that
+  accesses these models directly will need to be updated to use the
+  Package.extras and Group.extras dicts for updating and JSON queries like
+  ``query(Package, Package.extras['name'] == '"value"')`` (`#8273
+  <https://github.com/ckan/ckan/pull/8273>`_)
+- The ``page_primary_action``, ``form`` and ``package_search_results_list`` blocks
+  have been moved from ``templates/package/search.html`` to
+  ``templates/package/snippets/search_results.html`` so that dataset search
+  results may be updated without rendering the whole page. Extensions that
+  override these blocks will need to be updated. (`#8914
+  <https://github.com/ckan/ckan/pull/8914>`_)
+- The following deprecated functions and properties have been removed:
+
+  - ``h.truncate()`` (use the builtin jinja2 filter instead)
+  - ``h.get_site_statistics()``
+  - ``common.is_flask_request()``
+  - ``Request.args``
+  - ``views.user.set_repoze_user()``
+  - ``Tag.search_by_name()``
+  - ``PackageTag.by_name()``
+  - ``Package.is_private``
+  - ``IDomainObjectModification.notify_after_commit()``
+- Removed ``activity-stream.js`` module (`#8129
+  <https://github.com/ckan/ckan/pull/8129>`_)
+- Removed ``/api/1/snippet``, ``templates/ajax_snippet``, ``getTemplate``
+  feature: normal views with parameter validation and permission checking
+  should be used instead, possibly combined with HTMX. (`#7619
+  <https://github.com/ckan/ckan/pull/7619>`_)
+- Removed ``_alerts.scss`` and ``alert-error`` class due to deprecated
+  ``alert-variant()`` (`#8427 <https://github.com/ckan/ckan/pull/8427>`_)
+- Removed unused jQuery truncator plugin (`#8481
+  <https://github.com/ckan/ckan/pull/8481>`_)
+- ``context["model"]`` is deprecated in favor of ``ckan.model`` module. (`#8702
+  <https://github.com/ckan/ckan/pull/8702>`_)
+- Removed Organization facet from individual organization pages.
+  Removed Groups facet from individual groups pages. (`#8923
+  <https://github.com/ckan/ckan/pull/8923>`_)
+- Tests no longer support authentication by ``REMOTE_USER`` environment
+  variable. Use ``app.set_session_user`` or ``Authorization`` header with
+  user's API Token instead.  (`#9068
+  <https://github.com/ckan/ckan/pull/9068>`_)
+- Removed old and unused ``ckan.lib.cli`` module (`#8558
+  <https://github.com/ckan/ckan/pull/8558>`_)
+- Removed the ``HostHeaderMiddleware`` flask middleware. (`#9123
+  <https://github.com/ckan/ckan/pull/9123>`_)
+- Global variable ``search_facets_limits`` is no longer available on dataset
+  search
+  pages::
+
+      # before
+      g.search_facets_limits.get("facet")
+
+      # after
+      h.get_param_int(f"_{facet}_limit", config["search.facets.default"])
+
+  (`#9281 <https://github.com/ckan/ckan/pull/9281>`_)
+- ``data-site-root`` and ``data-locale-root`` attributes have been moved to
+  ``site-root``/``locale-root`` meta elements inside ``head``.
+  Front-end code like ``$('body').data('site-root');`` must be replaced with
+  ``$('meta[name=site-root]').attr('content');`` or
+  ``document.head.querySelector(['meta[name=site-root]'])?.content`` (`#9284
+  <https://github.com/ckan/ckan/pull/9284>`_)
+- ``templates/package/new_package_form.html`` content has been merged into its
+  parent template ``templates/package/snippets/package_form.html``.
+  ``templates/package/new_package_form.html`` is now
+  marked as deprecated and will be removed in a future release. (`#8308
+  <https://github.com/ckan/ckan/pull/8308>`_)
+- The following template helpers are deprecated and will be removed in a future
+  release:
+
+  * ``lang_native_name`` - use ``ckan.lib.i18n.get_locales_dict()`` instead
+  * ``group_name_to_title`` - use ``model.Group.by_name(name).display_name``
+  instead
+  * ``organization_link`` - no replacement is planned
+  * ``convert_to_dict`` - use
+  ``ckan.lib.dictization.model_dictize.package_dictize`` instead
+  * ``debug_inspect`` - use ``pprint.pformat`` directly instead
+  * ``user_in_org_or_group`` - no replacement is planned
+  * ``view_resource_url`` (including the ``resourceproxy`` override) - no
+  replacement is planned
+  * ``sanitize_id`` - no replacement is planned
+  * ``make_login_url`` - construct the redirect URL manually instead (`#9451
+  <https://github.com/ckan/ckan/pull/9451>`_)
+
+
+v.2.11.7 2026-10-28
+===================
+
+Migration notes
+---------------
+
+- This version requires a requirements upgrade on source installations.
+  The packages ``nh3`` and  ``pglast`` have been added as requirements,
+  and ``sqlparse`` has been dropped.
+- Resource Views can no longer be previewed in the resource view form unless they
+  don't provide their own iframe in the view template. This only applies to views with
+  the ``iframed: True`` setting.
+
+
+Minor changes
+-------------
+
+- HTML cleaning is done with ``nh3`` instead of ``bleach`` from now on.
+  More tags and attributes are allowed by default and ``clean_html`` now strips
+  unknown tags instead of escaping HTML-entities.
+  ``render_markdown`` with ``allow_html=False`` now strips ``script`` and
+  ``style`` tags alongside with  their content; previously, only the tag was
+  removed, while content was kept. (`#9472
+  <https://github.com/ckan/ckan/pull/9472>`_)
+- Use pglast instead of sqlparse to sanitize datastore_search_sql input (`#9475
+  <https://github.com/ckan/ckan/pull/9475>`_)
+
+Bugfixes
+--------
+
+- `GHSA-wg5m-39wv-h9q4 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-wg5m-39wv-h9q4>_`: Stored XSS vector via field name in DataTables view
+- `GHSA-gc3w-w5vv-w2vc (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-gc3w-w5vv-w2vc>_`: member_list discloses IDs of private datasets to unauthenticated user
+- `GHSA-xj2r-hpg6-375c (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-xj2r-hpg6-375c>_`: Exposure of private dataset identifiers via Solr parameters
+- `GHSA-hr6p-cwrr-4gg2 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-hr6p-cwrr-4gg2>_`: resource_view_update permission check bypass
+- `GHSA-3h7g-fpc6-9vc9 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-3h7g-fpc6-9vc9>_`: Forgeable user/login
+- `GHSA-34rr-qrr4-397f (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-34rr-qrr4-397f>_`: Unauthenticated SQL injection in `datastore_search`
+- `CVE-2026-115579  <https://github.com/ckan/ckan/security/advisories/GHSA-5f35-225m-5mg7>`_: Unauthenticated reflected XSS via `webpage_view`
+- Resource view activities have the same permission labels as the corresponding dataset. (`#9611
+  <https://github.com/ckan/ckan/pull/9611>`_)
+- Skip the Data Explorer view when there are field errors, instead of breaking
+  the whole resource view page (`#9529
+  <https://github.com/ckan/ckan/pull/9529>`_)
+- Add an index on ``tracking_summary`` (``package_id``, ``tracking_date``)
+  (`#9538 <https://github.com/ckan/ckan/pull/9538>`_)
+- Fix ``dataset_purge`` failing with an ``IntegrityError`` for datasets that
+  have collaborators. (`#9576 <https://github.com/ckan/ckan/pull/9576>`_)
+- Fix datastore_upsert method=insert (and datastore_create) records_row error
+  value.
+  Used to always report last row regardless of which record contained the
+  error. (`#9587 <https://github.com/ckan/ckan/pull/9587>`_)
+
+
+v.2.11.6 2026-08-26
+===================
+
+Minor changes
+-------------
+
+- Removed setuptools upper limit requirement
+- Restore ALLOWED_UPLOAD_TYPES variable from `uploader` module
+
+
+Bugfixes
+--------
+- `GHSA-8frv-ccr7-4m2p (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-8frv-ccr7-4m2p>`_: Stored XSS via resource fields in Text view
+- `CVE-2026-115577 <https://github.com/ckan/ckan/security/advisories/GHSA-5r6j-4c43-7mx6>`_: Unauthenticated nested Solr QParser allowlist bypass in ``package_search``
+- `CVE-2026-104771 <https://github.com/ckan/ckan/security/advisories/GHSA-73fv-x47v-f4j5>`_: Authenticated stacked SQL injection in ``datastore_create``
+- `CVE-2026-104770 <https://github.com/ckan/ckan/security/advisories/GHSA-8hw7-23gj-5599>`_: datastore_search_sql Authorization Bypass
+- `CVE-2026-104772 <https://github.com/ckan/ckan/security/advisories/GHSA-3g5q-3wf6-p8rc>`_: ``markdown_extract()`` Stored XSS on Dataset Listings
+- `CVE-2026-104773 <https://github.com/ckan/ckan/security/advisories/GHSA-6499-jgj4-2wpf>`_: Session Fixation in Registration View
+- `CVE-2026-84986 <https://github.com/ckan/ckan/security/advisories/GHSA-jgwg-vp4m-5xw5>`_: Exposure of private metadata via follow API actions
+- `CVE-2026-84985 <https://github.com/ckan/ckan/security/advisories/GHSA-p5rh-49m9-56vx>`_: Stored XSS vector via resource name in DataTables view
+- Fix organization patch on orgs with extras (`#9386
+  <https://github.com/ckan/ckan/pull/9386>`_)
+- Add an accessible name to the resource actions dropdown button (the icon-only
+  "wrench" toggle in the resource list) so it has discernible text for screen
+  readers, fixing a WCAG 4.1.2 button-name issue. (`#7188
+  <https://github.com/ckan/ckan/pull/7188>`_)
+- Add a ``lang`` attribute to each option in the language selector so assistive
+  technologies announce each language name using that language's pronunciation
+  (WCAG 3.1.2 Language of Parts). (`#7198
+  <https://github.com/ckan/ckan/pull/7198>`_)
+- Fix language code in `html` tag `lang` attribute to use BCP-47
+  with a new `unix_locale_to_bcp47` template helper function. (`#8698
+  <https://github.com/ckan/ckan/pull/8698>`_)
+- Remove unnecessary declare_namespace in ckanext/stats/__init__.py
+  to resolve compatibility with setuptools>=82 (`#9246
+  <https://github.com/ckan/ckan/pull/9246>`_)
+- Fix performance regression in ``PluginImplementations`` on CKAN 2.11 (`#9367
+  <https://github.com/ckan/ckan/pull/9367>`_)
+- Organization admins are allowed to invite new users again, even when public
+  registration is closed. (`#9369 <https://github.com/ckan/ckan/pull/9369>`_)
+- Return a 404 response instead of a 500 error when opening a resource edit
+  page for a dataset that does not exist. (`#9375
+  <https://github.com/ckan/ckan/pull/9375>`_)
+- Reindex datasets after ``member_create`` and ``member_delete`` change package
+  group memberships, ensuring group pages show the correct datasets. (`#9381
+  <https://github.com/ckan/ckan/pull/9381>`_)
+- Restore declare_namespace in ckanext/stats/__init__.py with except block
+  to resolve compatibility with setuptools<82 (`#9414
+  <https://github.com/ckan/ckan/pull/9414>`_)
+- Always return dataset with the current site_id when searching by dataset id
+  (`#9422 <https://github.com/ckan/ckan/pull/9422>`_)
+- Add accessible names to the icon-only user-search submit button and the
+  API-token "copy to clipboard" button so screen readers announce them with
+  discernible text (WCAG 4.1.2). (`#9471
+  <https://github.com/ckan/ckan/pull/9471>`_)
+- Fix JS translations failing for BCP 47 locale codes (`#9473
+  <https://github.com/ckan/ckan/pull/9473>`_)
+
+
+v.2.11.5 2026-04-29
+===================
+
+Migration notes
+---------------
+
+- This version requires a requirements upgrade on source installations
+- Added support for Python 3.13 and 3.14. Dropped support for Python 3.9.
+
+Minor changes
+-------------
+
+- Replace usage of pkg_resources.iter_entry_points, update exception message
+  (`#8992 <https://github.com/ckan/ckan/pull/8992>`_)
+- non-zero exit codes when search-index CLI fails (`#9011
+  <https://github.com/ckan/ckan/pull/9011>`_)
+- Pass about_formatted to snippet to display this value in the sidebar. (`#9148
+  <https://github.com/ckan/ckan/pull/9148>`_)
+- Add missing import. (`#9161 <https://github.com/ckan/ckan/pull/9161>`_)
+- Added string translation for `Searching...` in the Select2 JS autocomplete
+  module. (`#9184 <https://github.com/ckan/ckan/pull/9184>`_)
+- Do not respond with a 500 error to external requests (`#9201
+  <https://github.com/ckan/ckan/pull/9201>`_)
+- The ``follow_*`` and ``unfollow_*`` actions now call their respective authentication
+  methods:
+
+  - ``follow_group``
+  - ``follow_dataset``
+  - ``follow_user``
+  - ``unfollow_group``
+  - ``unfollow_dataset``
+  - ``unfollow_user`` (`#9229 <https://github.com/ckan/ckan/pull/9229>`_)
+
+
+Bugfixes
+--------
+
+- `CVE-2026-41132 <https://github.com/ckan/ckan/security/advisories/GHSA-mpfm-fpgx-647q>`_: No certificate validation on SMTP connection
+- `CVE-2026-41255 <https://github.com/ckan/ckan/security/advisories/GHSA-mcvf-jxcw-vj73>`_: CSRF exemption primed by anonymous requests
+- `CVE-2026-42031 <https://github.com/ckan/ckan/security/advisories/GHSA-h7j7-3rx6-xvcg>`_: Unauthenticated SQL Injection in ``datastore_search_sql``
+- `CVE-2026-42032 <https://github.com/ckan/ckan/security/advisories/GHSA-cg4x-64p3-x59h>`_: Unauthenticated Authorization Bypass in ``datastore_search_sql``
+- Fix Preview for resource view create/update pages (`#9128
+  <https://github.com/ckan/ckan/pull/9128>`_)
+- fix for issue with datastore dump startup time affecting large tables (`#9144
+  <https://github.com/ckan/ckan/pull/9144>`_)
+- fix for markdown_extract tag removal bug introduced in 112afff (`#9162
+  <https://github.com/ckan/ckan/pull/9162>`_)
+- Fix SMTP TLS error with embedded port (`#9186
+  <https://github.com/ckan/ckan/pull/9186>`_)
+- Restores body_extras block on base.html, it was removed by accident. (`#9295
+  <https://github.com/ckan/ckan/pull/9295>`_)
+- Fixed duplicated root_path in webassets when assets directory is public
+  directory
+  and debug mode is used or cssrewrite is present in filters. (`#9300
+  <https://github.com/ckan/ckan/pull/9300>`_)
+
+v.2.11.4 2025-10-29
+===================
+
+Migration notes
+---------------
+
+- This version requires a requirements upgrade on source installations
+- Restore handling of plugin order for ``ITemplateHelpers`` to align with
+  ``add_template_directory`` precedence again (first plugin wins). You might
+  have to change the order of a plugin in ``ckan.plugins`` if you relied on
+  overriding a template helper from another plugin. (`#9069
+  <https://github.com/ckan/ckan/pull/9069>`_)
+- A new config option :ref:`ckan.uploads_enabled` was added to prevent a critical error being shown
+  in the logs about a missing :ref:`ckan.storage_path` setting. This is not required and existing
+  sites should work as before. When the ``ckan.uploads_enabled`` is not set, uploads will be shown
+  in the UI if ``ckan.storage_path`` is defined or there is an ``IUploader`` plugin configured.
+  (`#8977 <https://github.com/ckan/ckan/pull/8977>`_)
+
+Minor changes
+-------------
+
+- Replaced lint tool flake8 with ruff. (`#8964
+  <https://github.com/ckan/ckan/pull/8964>`_)
+- Remove unused `ckan.static_max_age` config option (`#9005
+  <https://github.com/ckan/ckan/pull/9005>`_)
+- Include CHANGELOG.rst in MANIFEST.in. (`#9083
+  <https://github.com/ckan/ckan/pull/9083>`_)
+
+Bugfixes
+--------
+
+- `CVE-2025-64100 <https://github.com/ckan/ckan/security/advisories/GHSA-2hvh-cw5c-8q8q>`_: Rotate
+  session identifiers to prevent Session Cookie Fixation .
+- `CVE-2025-54384 <https://github.com/ckan/ckan/security/advisories/GHSA-2r4h-8jxv-w2j8>`_: Stored
+  XSS vector in Markdown description fields
+- Add handling for ``ObjectNotFound`` to Datapusher ``delete-datastore`` route
+  (`#9130 <https://github.com/ckan/ckan/pull/9130>`_)
+- Fix auth check for ``resource_view_reorder`` (`#9131 <https://github.com/ckan/ckan/pull/9131>`_)
+- Rewrite query to fetch one row instead of whole table in tracking code (`#8757
+  <https://github.com/ckan/ckan/pull/8757>`_)
+- Fix ``ckan datastore upgrade`` command with columns containing definition with ``%`` characters (`#9115
+  <https://github.com/ckan/ckan/pull/9115>`_)
+- Fix: document js translations generation (`#8927
+  <https://github.com/ckan/ckan/pull/8927>`_)
+- Ensure ``UnicodeDecodeError`` is caught if session data was not improperly
+  encoded (`#8939 <https://github.com/ckan/ckan/pull/8939>`_)
+- Pass proper context to tabledesigner ``_create_table_and_view`` to preserve the
+  original context from ``resource_create`` and ``resource_update`` (`#9057
+  <https://github.com/ckan/ckan/pull/9057>`_)
+- Use non-zero exit codes when search-index CLI fails (`#9011
+  <https://github.com/ckan/ckan/pull/9011>`_)
+- Hide users data from `stats` if the `ckan.auth.public_user_details`
+  setting is set to `False`.
+  This ensures that user details are not exposed in the statistics when
+  public user details are disabled. (`#9030
+  <https://github.com/ckan/ckan/pull/9030>`_)
+- Fixes the font of the sort indicator in datatablesview by properly closing
+  the opening <i tag (`#9078 <https://github.com/ckan/ckan/pull/9078>`_)
+- Historical versions of a custom dataset type ignores base template specified
+  by the ``IDatasetForm`` interface. (`#8875 <https://github.com/ckan/ckan/pull/8875>`_)
+- Fix ``EXPLAIN JSON`` output sometimes being auto-decoded in multithreaded
+  environments by setting json_deserializer at engine level. (`#8929 <https://github.com/ckan/ckan/pull/8929>`_)
+- Catch ``NotAuthorized`` exception raised by ``datastore_search`` (`#8989 <https://github.com/ckan/ckan/pull/8989>`_)
+- Remove override of group_dict['package_count'] to display the correct dataset count (`#8252 <https://github.com/ckan/ckan/pull/8252>`_
+
+
 
 v.2.11.3 2025-05-07
 ===================
@@ -133,7 +960,7 @@ Migration notes
 
 * Going forward, if both ``ckan.upload.[type].mimetypes`` and
   ``ckan.upload.[type].types`` are empty, no uploads will be allowed
-  for this object type (e.g. ``user`` or ``group``). It previoulsy
+  for this object type (e.g. ``user`` or ``group``). It previously
   meant that all file types were allowed. To keep the old behaviour use
   the string ``*`` as value in both options (this is dangerous and
   **not** recommended).
@@ -406,7 +1233,7 @@ Minor changes
 - Add a new optional parameter to the ``datastore_dictionary`` helper that filters the
   columns returned and fix a datatablesview show-columns bug with it (`#7387
   <https://github.com/ckan/ckan/pull/7387>`_)
-- update documenatation for CKAN SHELL command. (`#7402
+- update documentation for CKAN SHELL command. (`#7402
   <https://github.com/ckan/ckan/pull/7402>`_)
 - Improve CKAN Data API dialog with syntax highlighting, multiple client
   languages and jinja2 blocks for expansion (`#7573
@@ -441,7 +1268,7 @@ Minor changes
   <https://github.com/ckan/ckan/pull/8000>`_)
 - Fix an old remainder in the documentation about permanent deletion of
   organizations and groups (`#8022 <https://github.com/ckan/ckan/pull/8022>`_)
-- Allow preventing users from changing their passwords by hidding the ``password1`` and
+- Allow preventing users from changing their passwords by hiding the ``password1`` and
   ``password2`` fields in the user edit form. (`#8208
   <https://github.com/ckan/ckan/pull/8208>`_)
 - ``ckan db init`` is now alias of ``ckan db upgrade``, which provides better
@@ -525,7 +1352,7 @@ Bug fixes
   <https://github.com/ckan/ckan/pull/7611>`_)
 - POST request to GET-only endpoint causes 500 error (`#7616
   <https://github.com/ckan/ckan/pull/7616>`_)
-- Plugins randomly change their order during test session and somethimes they
+- Plugins randomly change their order during test session and sometimes they
   work even without ``with_plugins`` fixture. (`#7638
   <https://github.com/ckan/ckan/pull/7638>`_)
 - datastore_upsert method=insert: prevent 500 on invalid data datastore_create
@@ -625,12 +1452,20 @@ Migration notes
   has changed. Use ``ckan datastore upgrade`` after upgrading to this release
   to migrate it (`#7971 <https://github.com/ckan/ckan/pull/7971>`_)
 - When the ``activity`` plugin is enabled, every action that creates an activity
-  recored(i.e. ``package_create``, ``package_update``, ``package_delete``, ``group_*``,
+  recorded(i.e. ``package_create``, ``package_update``, ``package_delete``, ``group_*``,
   ``organization_*``, ``user_*``, ``bulk_update_*``) requires a ``context['user']`` and
   raises ``ValidationError`` if it's missing or empty. (`#7627
   <https://github.com/ckan/ckan/pull/7627>`_)
 - The configuration option to customize the authorization header name has been
   renamed to :ref:`apitoken_header_name` from ``apikey_header_name``.
+- Value of :ref:`apitoken_header_name` (formerly ``apikey_header_name``)
+  determines the only allowed value of the header used for user
+  identification. Previously it was used as a fallback header name if
+  ``Authorization`` header is not available. Config files generated with CKAN
+  v2.10 have its value set to ``X-CKAN-API-Key``, making authentication via
+  ``Authorization`` impossible. As result, its recommended to set this option
+  to ``Authorization`` instead of ``X-CKAN-API-Key``, unless such configuration
+  is intentional.
 - Only sysadmins can now set the ``id`` field of Datasets, Groups,
   Organizations, Users, Resource Views and Extras (`#8069 <https://github.com/ckan/ckan/pull/8069>`_)
 - If provided, the value of the ``id`` field needs to be a valid UUID string.
@@ -764,7 +1599,7 @@ Removals and deprecations
   * If there is no other way, change ``table.create()``/``table.exists()`` to
     ``table.create(engine)``/``table.exists()``. Get ``engine`` by calling
     :py:func:`~ckan.model.ensure_engine`.
-- The Boostrap 3 based templates have been removed. (`#7637
+- The Bootstrap 3 based templates have been removed. (`#7637
   <https://github.com/ckan/ckan/pull/7637>`_)
 - ``template_head_end`` and ``template_footer_end`` config options have been
   removed. You can achieve the same effect by extending the ``base.html``
@@ -829,6 +1664,134 @@ Removals and deprecations
           p.implements(IAnything)
 
 
+v.2.10.11 2026-08-26
+====================
+
+Migration notes
+---------------
+
+- This version requires a requirements upgrade on source installations
+
+
+Bugfixes
+--------
+
+- `GHSA-8frv-ccr7-4m2p (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-8frv-ccr7-4m2p>`_: Stored XSS via resource fields in Text view
+- `GHSA-5r6j-4c43-7mx6 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-5r6j-4c43-7mx6>`_: Unauthenticated nested Solr QParser allowlist bypass in ``package_search``
+- `GHSA-73fv-x47v-f4j5 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-73fv-x47v-f4j5>`_: Authenticated stacked SQL injection in ``datastore_create``
+- `GHSA-8hw7-23gj-5599 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-8hw7-23gj-5599>`_: datastore_search_sql Authorization Bypass
+- `GHSA-3g5q-3wf6-p8rc (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-3g5q-3wf6-p8rc>`_: ``markdown_extract()`` Stored XSS on Dataset Listings
+- `GHSA-6499-jgj4-2wpf (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-6499-jgj4-2wpf>`_: Session Fixation in Registration View
+- `GHSA-jgwg-vp4m-5xw5 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-jgwg-vp4m-5xw5>`_: Exposure of private metadata via follow API actions
+- `GHSA-p5rh-49m9-56vx (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-p5rh-49m9-56vx>`_: Stored XSS vector via resource name in DataTables view
+- Do not respond with a 500 error to external requests (`#9201
+  <https://github.com/ckan/ckan/pull/9201>`_)
+- Fix language code in `html` tag `lang` attribute to use BCP-47
+  with a new `unix_locale_to_bcp47` template helper function. (`#8698
+  <https://github.com/ckan/ckan/pull/8698>`_)
+- Organization admins are allowed to invite new users again, even when public
+  registration is closed. (`#9369 <https://github.com/ckan/ckan/pull/9369>`_)
+- Return a 404 response instead of a 500 error when opening a resource edit
+  page for a dataset that does not exist. (`#9375
+  <https://github.com/ckan/ckan/pull/9375>`_)
+- Always return dataset with the current site_id when searching by dataset id
+  (`#9422 <https://github.com/ckan/ckan/pull/9422>`_)
+- Fix JS translations failing for BCP 47 locale codes (`#9473
+  <https://github.com/ckan/ckan/pull/9473>`_)
+
+
+v.2.10.10 2026-04-29
+====================
+
+Migration notes
+---------------
+
+- The minimum Python version for this version is Python 3.9. It has been tested up
+  tp Python 3.11
+- This version requires a requirements upgrade on source installations
+
+Minor changes
+-------------
+
+- Add missing import. (`#9161 <https://github.com/ckan/ckan/pull/9161>`_)
+- Added string translation for `Searching...` in the Select2 JS autocomplete
+  module. (`#9184 <https://github.com/ckan/ckan/pull/9184>`_)
+
+
+Bugfixes
+--------
+
+- `CVE-2026-41132 <https://github.com/ckan/ckan/security/advisories/GHSA-mpfm-fpgx-647q>`_: No certificate validation on SMTP connection
+- `CVE-2026-41255 <https://github.com/ckan/ckan/security/advisories/GHSA-mcvf-jxcw-vj73>`_: CSRF exemption primed by anonymous requests
+- `CVE-2026-42031 <https://github.com/ckan/ckan/security/advisories/GHSA-h7j7-3rx6-xvcg>`_: Unauthenticated SQL Injection in ``datastore_search_sql``
+- `CVE-2026-42032 <https://github.com/ckan/ckan/security/advisories/GHSA-cg4x-64p3-x59h>`_: Unauthenticated Authorization Bypass in ``datastore_search_sql``
+- Fix Preview for resource view create/update pages (`#9128
+  <https://github.com/ckan/ckan/pull/9128>`_)
+- fix for issue with datastore dump startup time affecting large tables (`#9144
+  <https://github.com/ckan/ckan/pull/9144>`_)
+- fix for markdown_extract tag removal bug introduced in 112afff (`#9162
+  <https://github.com/ckan/ckan/pull/9162>`_)
+- Fix SMTP TLS error with embedded port (`#9186
+  <https://github.com/ckan/ckan/pull/9186>`_)
+- Fixed duplicated root_path in webassets when assets directory is public
+  directory
+  and debug mode is used or cssrewrite is present in filters. (`#9300
+  <https://github.com/ckan/ckan/pull/9300>`_)
+
+
+v.2.10.9 2025-10-29
+===================
+
+Migration notes
+---------------
+
+- This version requires a requirements upgrade on source installations
+- Restore handling of plugin order for ``ITemplateHelpers`` to align with
+  ``add_template_directory`` precedence again (first plugin wins). You might
+  have to change the order of a plugin in ``ckan.plugins`` if you relied on
+  overriding a template helper from another plugin. (`#9069
+  <https://github.com/ckan/ckan/pull/9069>`_)
+- A new config option :ref:`ckan.uploads_enabled` was added to prevent a critical error being shown
+  in the logs about a missing :ref:`ckan.storage_path` setting. This is not required and existing
+  sites should work as before. When the ``ckan.uploads_enabled`` is not set, uploads will be shown
+  in the UI if ``ckan.storage_path`` is defined or there is an ``IUploader`` plugin configured.
+  (`#8977 <https://github.com/ckan/ckan/pull/8977>`_)
+
+Minor changes
+-------------
+
+- Replaced lint tool flake8 with ruff. (`#8964
+  <https://github.com/ckan/ckan/pull/8964>`_)
+- Remove unused `ckan.static_max_age` config option (`#9005
+  <https://github.com/ckan/ckan/pull/9005>`_)
+- Include CHANGELOG.rst in MANIFEST.in. (`#9083
+  <https://github.com/ckan/ckan/pull/9083>`_)
+
+Bugfixes
+--------
+
+- `CVE-2025-XXXX <https://github.com/ckan/ckan/security/advisories/GHSA-2hvh-cw5c-8q8q>`_: Rotate
+  session identifiers to prevent Session Cookie Fixation .
+- `CVE-2025-54384 <https://github.com/ckan/ckan/security/advisories/GHSA-2r4h-8jxv-w2j8>`_: Stored
+  XSS vector in Markdown description fields.
+- Fix auth check for ``resource_view_reorder`` (`#9131 <https://github.com/ckan/ckan/pull/9131>`_)
+- Restore handling of plugin order for ``ITemplateHelpers`` to align with
+  ``add_template_directory`` precedence again (first plugin wins).
+  (`#9091 <https://github.com/ckan/ckan/pull/9091>`_)
+- Hide users data from `stats` if the `ckan.auth.public_user_details`
+  setting is set to `False`.
+  This ensures that user details are not exposed in the statistics when
+  public user details are disabled. (`#9030
+  <https://github.com/ckan/ckan/pull/9030>`_)
+- Fixes the font of the sort indicator in datatablesview by properly closing
+  the opening <i tag (`#9078 <https://github.com/ckan/ckan/pull/9078>`_)
+- Historical versions of a custom dataset type ignores base template specified
+  by the ``IDatasetForm`` interface. (`#8875 <https://github.com/ckan/ckan/pull/8875>`_)
+- Fix ``EXPLAIN JSON`` output sometimes being auto-decoded in multithreaded
+  environments by setting json_deserializer at engine level. (`#8929 <https://github.com/ckan/ckan/pull/8929>`_)
+- Catch ``NotAuthorized`` exception raised by ``datastore_search`` (`#8989 <https://github.com/ckan/ckan/pull/8989>`_)
+- Remove override of group_dict['package_count'] to display the correct dataset count (`#8252 <https://github.com/ckan/ckan/pull/8252>`_
+
 v.2.10.8 2025-05-07
 ===================
 
@@ -884,7 +1847,7 @@ Migration notes
 
 * Going forward, if both ``ckan.upload.[type].mimetypes`` and
   ``ckan.upload.[type].types`` are empty, no uploads will be allowed
-  for this object type (e.g. ``user`` or ``group``). It previoulsy
+  for this object type (e.g. ``user`` or ``group``). It previously
   meant that all file types were allowed. To keep the old behaviour use
   the string ``*`` as value in both options (this is dangerous and
   **not** recommended).
@@ -991,7 +1954,7 @@ Migration notes
 
 - The default format for accepted uploads for user, groups and organization
   images is now limited to PNG, GIF anf JPG. If you need to add additional
-  foramts you can use the :ref:`ckan.upload.user.mimetypes` and
+  formats you can use the :ref:`ckan.upload.user.mimetypes` and
   :ref:`ckan.upload.group.mimetypes`) (`#7028
   <https://github.com/ckan/ckan/pull/7028>`_)
 - Public user registration is disabled by default, ie users can not create
@@ -1214,7 +2177,7 @@ Major features
   extensions are excluded from the CSRF protection to give time to update them,
   but CSRF protection will be enforced in the future.
   To enforce the CSRF protection in extensions you can use
-  the :ref:`ckan.csrf_protection.ignore_extensions` setting.
+  the ``ckan.csrf_protection.ignore_extensions`` setting.
   See the :ref:`CSRF section <csrf_best_practices>` in the extension best practices
   for more information on how to enable it. (`#6920 <https://github.com/ckan/ckan/pull/6920>`_)
 - Refactored the **Authentication logic** to use `Flask-login <https://flask-login.readthedocs.io/en/latest/>`_
@@ -1419,7 +2382,7 @@ Bugfixes
 - Ensure that locale exists on i18n JS API (`#6698
   <https://github.com/ckan/ckan/pull/6698>`_)
 - Configuration options that were used to specify a CSS file
-  with a base theme have been removed. Use the altenatives below in order
+  with a base theme have been removed. Use the alternatives below in order
   to specify an _asset_ (see :doc:`theming/webassets`)  with a base theme for application
   (`#6817 <https://github.com/ckan/ckan/pull/6817>`_):
   * ``ckan.main_css`` replaced by :ref:`ckan.theme`
@@ -1454,7 +2417,7 @@ Bugfixes
   <https://github.com/ckan/ckan/pull/7162>`_)
 - Build CSS files with latest updates. (`#7163
   <https://github.com/ckan/ckan/pull/7163>`_)
-- Fix activity stream icon on Boostrap 5. Migrate activity CSS classes to the
+- Fix activity stream icon on Bootstrap 5. Migrate activity CSS classes to the
   extension folder. (`#7169 <https://github.com/ckan/ckan/pull/7169>`_)
 - Fix 404 error when selecting the same date in the changes view (`#7191
   <https://github.com/ckan/ckan/pull/7191>`_)
@@ -1466,13 +2429,13 @@ Bugfixes
   <https://github.com/ckan/ckan/pull/7186>`_)
 - Add title attribute to iframe (`#7187
   <https://github.com/ckan/ckan/pull/7187>`_)
-- Fix color contrast in dashboard buttons for web accesibility (`#7193
+- Fix color contrast in dashboard buttons for web accessibility (`#7193
   <https://github.com/ckan/ckan/pull/7193>`_)
 - Make skip to content visible for keyboard-only user (`#7194
   <https://github.com/ckan/ckan/pull/7194>`_)
 - Fix color contrast issue in add dataset page (`#7195
   <https://github.com/ckan/ckan/pull/7195>`_)
-- Fix color contrast of delete button in user edit page for web accesibility
+- Fix color contrast of delete button in user edit page for web accessibility
   (`#7199 <https://github.com/ckan/ckan/pull/7199>`_)
 
 .. _migration-notes-2.10:
@@ -1589,7 +2552,7 @@ Migration notes
   <https://github.com/ckan/ckan/pull/7210>`_)
 - User and group/org image upload formats have been restricted by default (`#7210
   <https://github.com/ckan/ckan/pull/7210>`_)
-- The activites feature has been extracted into a separate ``activity`` plugin.
+- The activities feature has been extracted into a separate ``activity`` plugin.
   To keep showing the activities in the UI and enable the activity related API
   actions you need to add the ``activity`` plugin to the :ref:`ckan.plugins` config
   option. This change doesn't affect activities already stored in the DB. They are still
@@ -1618,7 +2581,7 @@ Migration notes
      :widths: 40 30 30
      :header-rows: 1
 
-     * - Expresion
+     * - Expression
        - Before
        - After
      * - ``aslist([1,2])``
@@ -1714,7 +2677,7 @@ Minor changes
 - Define allowed alternative Solr query parsers via the :ref:`ckan.search.solr_allowed_query_parsers`
   config option (`#8053 <https://github.com/ckan/ckan/pull/8053>`_). Note that the 2.9 version of this
   patch does not use pyparsing to parse the local parameters string, so some limitations are in place,
-  mainly that no quotes are allowed in the local paramaters definition.
+  mainly that no quotes are allowed in the local parameters definition.
 - Get default formats for DataStore views from config (`#8095 <https://github.com/ckan/ckan/pull/8095>`_)
 
 Bugfixes
@@ -1837,7 +2800,7 @@ Bugfixes
 
 - Fixes incorrectly encoded url current_url (`#6685 <https://github.com/ckan/ckan/pull/6685>`_)
 - Check if locale exists on i18n JS API (`#6698 <https://github.com/ckan/ckan/pull/6698>`_)
-- Add ``csrf_input()`` helper for cross-CKAN version compatibilty (`#7016 <https://github.com/ckan/ckan/issues/7016>`_)
+- Add ``csrf_input()`` helper for cross-CKAN version compatibility (`#7016 <https://github.com/ckan/ckan/issues/7016>`_)
 - Fix not empty validator (`#6658 <https://github.com/ckan/ckan/pull/6658>`_)
 - Use ``get_action()`` in patch actions to allow custom logic (`#6519 <https://github.com/ckan/ckan/pull/6519>`_)
 - Allow to extend organization_facets (`#6682 <https://github.com/ckan/ckan/pull/6682>`_)
@@ -1858,7 +2821,7 @@ Bugfixes
 - Prevent non-sysadmin users to change their own state (`#6956 <https://github.com/ckan/ckan/pull/6956>`_)
 - Use user id in auth cookie rather than name
 - Reorder resource view button: allow translation (`#6089 <https://github.com/ckan/ckan/pull/6089>`_)
-- Optmize temp dir creation on uploads (`#6578 <https://github.com/ckan/ckan/pull/6578>`_)
+- Optimize temp dir creation on uploads (`#6578 <https://github.com/ckan/ckan/pull/6578>`_)
 - Exclude site_user from user_listi (`#6618 <https://github.com/ckan/ckan/pull/6618>`_)
 - Fix race condition in creating the default site user (`#6638 <https://github.com/ckan/ckan/pull/6638>`_)
 - gettext not for metadata fields (`#6660 <https://github.com/ckan/ckan/pull/6660>`_)
@@ -1883,7 +2846,7 @@ Minor changes
 - Bump markdown requirement to support Python 3.9
 - Update psycopg2 to support PostgreSQL 12
 - Add auth functions for 17 actions that didn't have them before (`#7045 <https://github.com/ckan/ckan/pull/7045>`_)
-- Add no-op ``csrf_input()`` helper to help extensions with cross-CKAN version suport (`#7030  <https://github.com/ckan/ckan/pull/7030>`_)
+- Add no-op ``csrf_input()`` helper to help extensions with cross-CKAN version support (`#7030  <https://github.com/ckan/ckan/pull/7030>`_)
 
 
 v.2.9.5 2022-01-19
@@ -1932,7 +2895,7 @@ Bugfixes
 
 - Don't show snippet names in non-debug mode (`#6406 <https://github.com/ckan/ckan/pull/6406>`_)
 - Show job title on job start/finish log messages (`#6387 <https://github.com/ckan/ckan/pull/6387>`_)
-- Fix unpriviledged users being able to access bulk process (`#6290 <https://github.com/ckan/ckan/pull/6290>`_)
+- Fix unprivileged users being able to access bulk process (`#6290 <https://github.com/ckan/ckan/pull/6290>`_)
 - Allow UTF-8 in JS translations (`#6051 <https://github.com/ckan/ckan/pull/6051>`_)
 - Handle Traceback Exception for HTTP and HTTP status Code in logging (`#6340 <https://github.com/ckan/ckan/pull/6340>`_)
 - Fix object list validation output (`#6149 <https://github.com/ckan/ckan/pull/6149>`_)
@@ -1991,7 +2954,7 @@ Bugfixes
 - Dockerfile: pin pip version (`#5929 <https://github.com/ckan/ckan/pull/5929>`_)
 - Allow uploaders to only override asset / resource uploading (`#6088 <https://github.com/ckan/ckan/pull/6088>`_)
 - Catch TypeError from invalid thrown by dateutils (`#6085 <https://github.com/ckan/ckan/pull/6085>`_)
-- Display proper message when sysadmin password is incorect (`#5911 <https://github.com/ckan/ckan/pull/5911>`_)
+- Display proper message when sysadmin password is incorrect (`#5911 <https://github.com/ckan/ckan/pull/5911>`_)
 - Use external library to parse view filter params
 - Fix auth error when deleting a group/org (`#6006 <https://github.com/ckan/ckan/pull/6006>`_)
 - Fix datastore_search language parameter (`#5974 <https://github.com/ckan/ckan/pull/5974>`_)
@@ -2274,7 +3237,7 @@ Minor changes
   <https://github.com/ckan/ckan/pull/4781>`_)
 - Create recline_view on ods files by default (`#4936
   <https://github.com/ckan/ckan/pull/4936>`_)
-- Replase nosetests with pytest (`#4996
+- Replace nosetests with pytest (`#4996
   <https://github.com/ckan/ckan/pull/4996>`_)
 - Make creating new tags in autocomplete module optional (`#5012
   <https://github.com/ckan/ckan/pull/5012>`_)
@@ -2411,7 +3374,7 @@ Fixes:
 
 * Fixes incorrectly encoded url current_url (`#6685 <https://github.com/ckan/ckan/pull/6685>`_)
 * Check if locale exists on i18n JS API (`#6698 <https://github.com/ckan/ckan/pull/6698>`_)
-* Add ``csrf_input()`` helper for cross-CKAN version compatibilty (`#7016 <https://github.com/ckan/ckan/issues/7016>`_)
+* Add ``csrf_input()`` helper for cross-CKAN version compatibility (`#7016 <https://github.com/ckan/ckan/issues/7016>`_)
 * Fix not empty validator (`#6658 <https://github.com/ckan/ckan/pull/6658>`_)
 * Use ``get_action()`` in patch actions to allow custom logic (`#6519 <https://github.com/ckan/ckan/pull/6519>`_)
 * Allow to extend organization_facets (`#6682 <https://github.com/ckan/ckan/pull/6682>`_)
@@ -2456,7 +3419,7 @@ v.2.8.8 2021-05-19
 * Dockerfile: pin pip version (`#5929 <https://github.com/ckan/ckan/pull/5929>`_)
 * Allow uploaders to only override asset / resource uploading (`#6088 <https://github.com/ckan/ckan/pull/6088>`_)
 * Catch TypeError from invalid thrown by dateutils (`#6085 <https://github.com/ckan/ckan/pull/6085>`_)
-* Display proper message when sysadmin password is incorect (`#5911 <https://github.com/ckan/ckan/pull/5911>`_)
+* Display proper message when sysadmin password is incorrect (`#5911 <https://github.com/ckan/ckan/pull/5911>`_)
 * Use external library to parse view filter params
 * Fix auth error when deleting a group/org (`#6006 <https://github.com/ckan/ckan/pull/6006>`_)
 * Fix datastore_search language parameter (`#5974 <https://github.com/ckan/ckan/pull/5974>`_)
@@ -2514,7 +3477,7 @@ v.2.8.5 2020-08-05
 Fixes:
 
 * Add RTL support (`#5413 <https://github.com/ckan/ckan/pull/5413>`_)
-* Fix UnicodeDecodeError on abort fucntion (`#4829 <https://github.com/ckan/ckan/pull/4829>`_)
+* Fix UnicodeDecodeError on abort function (`#4829 <https://github.com/ckan/ckan/pull/4829>`_)
 * Improve and reorder resource_formats.json (`#5034 <https://github.com/ckan/ckan/pull/5034>`_)
 * Allow passing arguments to the RQ enqueue_call function (`#5208 <https://github.com/ckan/ckan/pull/5208>`_)
 * Fix dashboard follower filter (`#5412 <https://github.com/ckan/ckan/pull/5412>`_)
@@ -2619,7 +3582,7 @@ Fixes:
 * Fix for datastore_search distinct=true option (`#4236 <https://github.com/ckan/ckan/issues/4236>`_)
 * Fix edit slug button (`#4379 <https://github.com/ckan/ckan/issues/4379>`_)
 * Don't re-register plugin helpers on flask_app (`#4414 <https://github.com/ckan/ckan/issues/4414>`_)
-* Fix for Resouce View Re-order (`#4416 <https://github.com/ckan/ckan/issues/4416>`_)
+* Fix for Resource View Re-order (`#4416 <https://github.com/ckan/ckan/issues/4416>`_)
 * autocomplete.js: fix handling of comma key codes (`#4421 <https://github.com/ckan/ckan/issues/4421>`_)
 * Flask patch update (`#4426 <https://github.com/ckan/ckan/issues/4426>`_)
 * Allow plugins to define multiple blueprints (`#4495 <https://github.com/ckan/ckan/issues/4495>`_)
@@ -2734,14 +3697,14 @@ Bug fixes:
  * Issue upon creating new organization/group through UI form (#3661)
  * In API docs "package_create" lists "owner_org" as optional (#3647)
  * Embed modal window not working (#3731)
- * Frontent build command does not work on master (#3688)
+ * Frontend build command does not work on master (#3688)
  * Loading image duplicated  (#3716)
  * Datastore set-up error - logging getting in the way (#3694)
  * Registering a new account redirects to an unprefixed url (#3834)
  * Exception in search page when not authorized (#4081)
  * Datastore full-text-search column is populated by postgres trigger rather than python (#3785)
  * Datastore dump results are not the same as data in database (#4150)
- * Adding filter at resoruce preview doesn't work while site is setup with ckan.root_path param (#4140)
+ * Adding filter at resource preview doesn't work while site is setup with ckan.root_path param (#4140)
  * No such file or directory: '/usr/lib/ckan/default/src/ckan/requirement-setuptools.txt' during installation from source (#3641)
  * Register user form missing required field indicators (#3658)
  * Datastore full-text-search column is populated by postgres trigger rather than python  (#3786)
@@ -2846,7 +3809,7 @@ v.2.7.8 2020-08-05
 
 Fixes:
 
-* Fix UnicodeDecodeError on abort fucntion (`#4829 <https://github.com/ckan/ckan/pull/4829>`_)
+* Fix UnicodeDecodeError on abort function (`#4829 <https://github.com/ckan/ckan/pull/4829>`_)
 * Improve and reorder resource_formats.json (`#5034 <https://github.com/ckan/ckan/pull/5034>`_)
 * Allow passing arguments to the RQ enqueue_call function (`#5208 <https://github.com/ckan/ckan/pull/5208>`_)
 * Fix dashboard follower filter (`#5412 <https://github.com/ckan/ckan/pull/5412>`_)
@@ -2926,7 +3889,7 @@ v2.7.5 2018-12-12
   * Fix for datastore_search distinct=true option (`#4236 <https://github.com/ckan/ckan/issues/4236>`_)
   * Fix edit slug button (`#4379 <https://github.com/ckan/ckan/issues/4379>`_)
   * Don't re-register plugin helpers on flask_app (`#4414 <https://github.com/ckan/ckan/issues/4414>`_)
-  * Fix for Resouce View Re-order (`#4416 <https://github.com/ckan/ckan/issues/4416>`_)
+  * Fix for Resource View Re-order (`#4416 <https://github.com/ckan/ckan/issues/4416>`_)
   * autocomplete.js: fix handling of comma key codes (`#4421 <https://github.com/ckan/ckan/issues/4421>`_)
   * Flask patch update (`#4426 <https://github.com/ckan/ckan/issues/4426>`_)
   * Allow plugins to define multiple blueprints (`#4495 <https://github.com/ckan/ckan/issues/4495>`_)
@@ -2937,7 +3900,7 @@ v2.7.5 2018-12-12
 v2.7.4 2018-05-09
 =================
 
- * Adding filter at resoruce preview doesn't work while site is setup with ckan.root_path param (#4140)
+ * Adding filter at resource preview doesn't work while site is setup with ckan.root_path param (#4140)
  * Datastore dump results are not the same as data in database (#4150)
 
 v2.7.3 2018-03-15
@@ -3164,14 +4127,14 @@ Fixes:
 v2.6.7 2018-12-12
 =================
 
-  * Fix for Resouce View Re-order (`#4416 <https://github.com/ckan/ckan/issues/4416>`_)
+  * Fix for Resource View Re-order (`#4416 <https://github.com/ckan/ckan/issues/4416>`_)
   * autocomplete.js: fix handling of comma key codes (`#4421 <https://github.com/ckan/ckan/issues/4421>`_)
   * group_patch does not reset packages (`#4557 <https://github.com/ckan/ckan/issues/4557>`_)
 
 v2.6.6 2018-05-09
 =================
 
-* Adding filter at resoruce preview doesn't work while site is setup with ckan.root_path param (#4140)
+* Adding filter at resource preview doesn't work while site is setup with ckan.root_path param (#4140)
 * Stable version URLs CKAN for documentation (#4209)
 * Add Warning in docs sidebar (#4209)
 
@@ -3200,7 +4163,7 @@ Note: This version requires a database upgrade
 v2.6.4 2017-09-27
 =================
 
-* Mail recepient header override (#3781)
+* Mail recipient header override (#3781)
 * Skip url parsing in redirect (#3499)
 * Support non root for fanstatic (#3618)
 
@@ -3349,7 +4312,7 @@ API changes and deprecations:
 v2.5.9 2018-05-09
 =================
 
-* Adding filter at resoruce preview doesn't work while site is setup with ckan.root_path param (#4140)
+* Adding filter at resource preview doesn't work while site is setup with ckan.root_path param (#4140)
 * Add Warning in docs sidebar (#4209)
 * Point API docs to stable URL (#4209)
 
@@ -3480,7 +4443,7 @@ Minor:
  * revision_list API action now has paging (#1431)
  * Official Ubuntu 14.04 LTS support (#1651)
  * Require/validate current password before allowing a password change (#1940)
- * recline_map_view now recognizes GeoJSON fileds (#2387)
+ * recline_map_view now recognizes GeoJSON fields (#2387)
  * Timezone setting (#2494)
  * Updating a resource via upload now saves the last_modified value in the resource (#2519)
  * DataPusher can be customized using the new IDataPusher interface (#2571)
@@ -3849,7 +4812,7 @@ Minor:
  * Added xlsx and tsv to the defaults for ckan.datapusher.formats. (#1644)
  * Add resource extras to Solr search index (#1709)
  * Prevent packages update in organization_update (#1711)
- * Programatically log user in after registration (#1721)
+ * Programmatically log user in after registration (#1721)
  * New plugin interfaces: IValidators.get_validators and IConverters.get_converters (#1841)
  * Index resource name in Solr (#1905)
  * Update search index after membership changes (#1917)
@@ -3885,7 +4848,7 @@ Bug fixes:
  * Fix extras deletion (#1449)
  * Fix resource reordering (#1450)
  * Datastore callback fails when browser url is different from site_url (#1451)
- * sysadmins should not create datasets wihout org when config is set (#1453)
+ * sysadmins should not create datasets without org when config is set (#1453)
  * Member Editing Fixes (#1454)
  * Bulk editing broken on IE7 (#1455)
  * Fix group deletion on IE7 (#1460)
@@ -3911,7 +4874,7 @@ Bug fixes:
  * Catch NotFound error in resource_proxy (#1684)
  * Fix int_validator (#1692)
  * Current date indexed on empty "_date" fields (#1701)
- * Possible to show a resource inside an arbitary dataset (#1707)
+ * Possible to show a resource inside an arbitrary dataset (#1707)
  * Edit member page shows wrong fields (#1723)
  * Insecure content warning when running Recline under SSL (#1729)
  * Flash messages not displayed as part of page.html (#1743)
@@ -3934,7 +4897,7 @@ Bug fixes:
  * package_show doesn't validate when a custom schema is used (#2175)
  * Update jQuery minified version to match the unminified one (#1750)
  * Fix exception during database upgrade (#2029)
- * Fix resources disappearing on dataset upate (#1779)
+ * Fix resources disappearing on dataset update (#1779)
  * Fix activity stream queries performance on large instances (#2008)
  * Only link to http, https and ftp resource urls (#2085)
  * Avoid private and deleted datasets on stats plugin (#1936)
@@ -4109,7 +5072,7 @@ v2.2.2 2015-03-04
 Bug fixes:
  * Update jQuery minified version to match the unminified one (#1750)
  * Fix exception during database upgrade (#2029)
- * Fix resources disappearing on dataset upate (#1779)
+ * Fix resources disappearing on dataset update (#1779)
  * Fix activity stream queries performance on large instances (#2008)
  * Only link to http, https and ftp resource urls (#2085)
  * Avoid private and deleted datasets on stats plugin (#1936)
@@ -4146,7 +5109,7 @@ Bug fixes:
  * "Add some resources" link shown to unauthorized users (#1766)
  * Current date indexed on empty "\*_date" fields (#1701)
  * Edit member page shows wrong fields (#1723)
- * programatically log user in after registration (#1721)
+ * programmatically log user in after registration (#1721)
  * Dataset tags autocomplete doesn't work (#1512)
  * Deleted Users bug (#1668)
  * UX problem with previous and next during dataset creation (#1598)
@@ -4184,7 +5147,7 @@ see "API changes and deprecations")
 Major:
  * Brand new automatic importer of tabular data to the DataStore, the
    DataPusher. This is much more robust and simple to deploy and maintain than
-   its predecesor (ckanext-datastorer). Whole new UI for re-importing data to
+   its predecessor (ckanext-datastorer). Whole new UI for re-importing data to
    the DataStore and view the import logs (#932, #938, #940, #981, #1196, #1200
    ...)
  * Completely revamped file uploads that allow closer integration with resources
@@ -4217,7 +5180,7 @@ Minor:
  * New SQL indexes to improve performance (#1164)
  * Changes in requirements management (#1149)
  * Add offset/limit to package_list action (#1179)
- * Document all available configuraton options (#848)
+ * Document all available configuration options (#848)
  * Make CKAN sqlalchemy 0.8.4 compatible (#1427)
  * UI labelling and cleanup (#1030)
  * Better UX for empty groups/orgs (#1094)
@@ -4374,7 +5337,7 @@ Bug fixes:
  * Add quotes to package ID in Solr query in _bulk_update_dataset to prevent Solr errors with custom dataset IDs. (#1853)
  * Ordering a dataset listing loses the existing filters (#1791)
  * Inserting empty arrays in JSON type fields in datastore fails (#1776)
- * programatically log user in after registration (#1721)
+ * programmatically log user in after registration (#1721)
  * Deleted Users bug (#1668)
  * Catch NotFound error in resources page (#1685)
  * bulk_process page for non-existent organization throws Exception (#1682)
@@ -4456,7 +5419,7 @@ Minor:
  * Changed default sort ordering (#869)
  * More consistent display of buttons across pages (#890)
  * History page ported to new templates (#368)
- * More blocks to templates to allow furhter customization (#688)
+ * More blocks to templates to allow further customization (#688)
  * Improve imports from lib.helpers (#262)
  * Add support for callback parameter on Action API (#414)
  * Create site_user at startup (#952)
@@ -4810,7 +5773,7 @@ Minor
  * Add source install upgrade docs (#2757)
  * Mark more strings for translation (#2770)
  * Allow sort ordering of dataset listings on group pages (#2842)
- * Reenable simple search option (#2844)
+ * Re-enable simple search option (#2844)
  * Editing organization removes all datasets (#2845)
  * Accessibility enhancements on templates
 
@@ -4860,7 +5823,7 @@ Minor:
  * Documentation enhancements regarding file uploads
 
 Bug fixes:
- * Fixes for lincences i18n
+ * Fixes for licenses i18n
  * Remove sensitive data from user dict (#2784)
  * Fix bug in feeds controller (#2869)
  * Show dataset author and maintainer names even if they have no emails
@@ -4924,7 +5887,7 @@ Bug fixes:
  * Can't delete all of a package's resources over REST API (#2266)
  * Group edit form didn't allow adding multiple datasets at once (#2292)
  * Fix layout bugs in IE 7 (#1788)
- * Bug with Portugese translation and Javascript (#2318)
+ * Bug with Portuguese translation and Javascript (#2318)
  * Fix broken parse_rfc_2822 helper function (#2314)
 
 v1.6 2012-02-24
@@ -4963,7 +5926,7 @@ Bug fixes:
  * Unicode characters in field-specific API search queries caused exception (since CKAN 1.5) (#1798)
  * Sometimes task_status errors weren't being recorded (#1483)
  * Registering or Logging in failed silently when already logged in (#1799)
- * Deleted packages were browseable by administrators and appeared in dumps (#1283, #1623)
+ * Deleted packages were browsable by administrators and appeared in dumps (#1283, #1623)
  * Facicon was a broken link unless corrected in config file (#1627)
  * Dataset search showed last result of each page out of order (#1683)
  * 'Simple search' mode showed 0 packages on home page (#1709)
@@ -5108,7 +6071,7 @@ Minor:
   * Caching of static files (#1223)
 
 Bug fixes:
-  * When you removed last row of resource table, you could't add it again - since 1.0 (#1215)
+  * When you removed last row of resource table, you couldn't add it again - since 1.0 (#1215)
   * Adding a tag to package that had it previously didn't work - since 1.4.1 in UI and 1.4.0 in API (#1239)
   * Search index was not updated if you added a package to a group - since 1.1 (#1140)
   * Exception if you had any Groups and migrated between CKAN v1.0.2 to v1.2 (migration 29) - since v1.0.2 (#1205)

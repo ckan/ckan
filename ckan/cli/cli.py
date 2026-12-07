@@ -31,7 +31,8 @@ from . import (
     views,
     config_tool,
     error_shout,
-    shell
+    shell,
+    file,
 )
 
 META_ATTR = u'_ckan_meta'
@@ -165,7 +166,7 @@ def _add_external_commands(ctx: click.Context):
 
 
 def _command_with_ckan_meta(cmd: click.Command, name: str, type_: str):
-    """Mark command as one retrived from CKAN extension.
+    """Mark command as one retrieved from CKAN extension.
 
     This information is used when CLI help text is generated.
     """
@@ -234,3 +235,4 @@ ckan.add_command(user.user)
 ckan.add_command(views.views)
 ckan.add_command(shell.shell)
 ckan.add_command(clean.clean)
+ckan.add_command(file.file)

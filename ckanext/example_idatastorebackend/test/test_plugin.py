@@ -21,7 +21,7 @@ class_to_patch = (
 
 @pytest.mark.ckan_config(u"ckan.plugins",
                          u"example_idatastorebackend datastore")
-@pytest.mark.usefixtures(u"with_plugins", u"non_clean_db")
+@pytest.mark.usefixtures(u"with_plugins")
 class TestExampleIDatastoreBackendPlugin():
 
     def test_backends_correctly_registered(self):
@@ -61,7 +61,7 @@ class TestExampleIDatastoreBackendPlugin():
         fetchall = execute().fetchall
         execute.reset_mock()
 
-        COLUMN = "a;\"\' x"
+        COLUMN = "a;\\' x"
         DatastoreExampleSqliteBackend.resource_fields = Mock(
             return_value={u"meta": {}, u"schema": {COLUMN: u"text"}}
         )
