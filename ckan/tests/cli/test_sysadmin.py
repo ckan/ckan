@@ -1,3 +1,4 @@
+import pytest
 
 from ckan.tests.helpers import call_action
 from ckan.cli.cli import ckan
@@ -6,6 +7,7 @@ from ckan.tests import factories
 
 class TestSysadminCommand(object):
 
+    @pytest.mark.usefixtures("clean_db")
     def test_cli_sysadmin_list(self, cli):
         """Command should list all available sysdmins"""
 
