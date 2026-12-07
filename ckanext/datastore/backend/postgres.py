@@ -14,7 +14,7 @@ import copy
 import logging
 import sys
 from typing import (
-    Any, Container, Dict, Iterable, Optional, Set, Union,
+    Any, Container, Dict, Iterable, NamedTuple, NoReturn, Optional, Set, Union,
     cast)
 import sqlalchemy as sa
 import os
@@ -60,6 +60,13 @@ _pg_types: dict[str, str] = {}
 _type_names: Set[str] = set()
 _engines: Dict[str, Engine] = {}
 WhereClauses: TypeAlias = "list[tuple[str, dict[str, Any]] | tuple[str]]"
+
+
+class LoadRecordsResult(NamedTuple):
+    fields: list[str] | None
+    records: list[list[Any]] | None
+    errors: list[list[Any]]
+
 
 _TIMEOUT = 60000  # milliseconds
 
@@ -1140,7 +1147,7 @@ def _load_value(value: Any, field_type: str) -> Any:
 def _load_records(
         context: Context, data_dict: dict[str, Any], fields: list[str],
         types: dict[str, str], records: list[dict[str, Any]],
-        method: str) -> list[list[Any]]:
+        method: str) -> LoadRecordsResult:
     rows = [
         [_load_value(record.get(name), types[name]) for name in fields]
         for record in records
@@ -1156,12 +1163,19 @@ def _load_records(
             'include': data_dict['include_records'],
             'method': method,
         }).scalar()
-    return result
+    if isinstance(result, list):
+        assert result, 'expecting some errors'
+        return LoadRecordsResult(fields=None, records=None, errors=result)
+    return LoadRecordsResult(
+        fields=result['fields'],
+        records=result['records'],
+        errors=[],
+    )
 
 
 def _record_error(
         errors: list[Any], indexes: list[int], method: str,
-        records: list[dict[str, Any]], key_names: list[str]):
+        records: list[dict[str, Any]], key_names: list[str]) -> NoReturn:
     row, message = errors[0]
     num = indexes[row]
     if method == _UPDATE and message == 'No matching record found for update':
@@ -1246,14 +1260,17 @@ def upsert_data(context: Context, data_dict: dict[str, Any]):
         result = _load_records(
             context, data_dict, list(batch_fields), types, batch_records,
             method)
-        if isinstance(result, list):
+        if result.errors:
             batch_key_names = ['_id'] if '_id' in batch_fields else unique_keys
             _record_error(
-                result, indexes, method, records, batch_key_names)
+                result.errors, indexes, method, records, batch_key_names)
         if data_dict['include_records']:
+            returned_fields = result.fields
+            returned_records = result.records
+            assert returned_fields and returned_records, 'did not return records'
             returned = ['_id'] + field_names
-            positions = [result['fields'].index(name) for name in returned]
-            for num, values in zip(indexes, result['records']):
+            positions = [returned_fields.index(name) for name in returned]
+            for num, values in zip(indexes, returned_records):
                 loaded[num] = {
                     name: values[pos]
                     for name, pos in zip(returned, positions)}
