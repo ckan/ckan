@@ -4,6 +4,7 @@ import ckan.logic as logic
 import ckan.authz as authz
 import ckan.logic.auth as logic_auth
 from ckan import model
+from ckan.lib import mailer
 from ckan.common import _
 
 # FIXME this import is evil and should be refactored
@@ -201,9 +202,8 @@ def user_update(context: Context, data_dict: DataDict) -> AuthResult:
     # If the user has a valid reset_key in the db, and that same reset key
     # has been posted in the data_dict, we allow the user to update
     # her account without using her password or API key.
-    if user_obj.reset_key and 'reset_key' in data_dict:
-        if user_obj.reset_key == data_dict['reset_key']:
-            return {'success': True}
+    if mailer.verify_reset_link(user_obj, data_dict.get('reset_key')):
+        return {'success': True}
 
     if not user:
         return {'success': False,

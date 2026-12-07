@@ -1636,6 +1636,13 @@ groups:
           This controls the page where users will be sent after requesting a password reset.
           This is ordinarily the home page, but specific sites may prefer somewhere else.
 
+      - key: ckan.user.reset_key_lifetime
+        type: int
+        default: 3600
+        example: 86400
+        description: |
+          Number of seconds a password reset or user invite key remains valid after it is created.
+
       - key: ckan.user.unique_email_states
         type: list
         default: [active]
