@@ -57,7 +57,7 @@ def resource_dict_save(
     if 'url' in changed or ('last_modified' in changed and not new):
         obj.url_changed = True
 
-    any_change = changed or obj.extras != skipped
+    any_change = changed or (obj.extras or {}) != skipped
     if any_change:
         obj.metadata_modified = datetime.datetime.utcnow()
         session.add(obj)

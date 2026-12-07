@@ -27,7 +27,14 @@ resource_view_table = sa.Table(
     sa.Column('description', sa.types.UnicodeText, nullable=True),
     sa.Column('view_type', sa.types.UnicodeText, nullable=False),
     sa.Column('order', sa.types.Integer, nullable=False),
-    sa.Column('config', MutableDict.as_mutable(JSONB)),
+    sa.Column(
+        'config',
+        MutableDict.as_mutable(JSONB(none_as_null=True)),
+        sa.CheckConstraint(
+            "jsonb_typeof(config) = 'object'",
+            name='resource_view_config_object',
+        ),
+    ),
     sa.Index('idx_view_resource_id', 'resource_id'),
 )
 

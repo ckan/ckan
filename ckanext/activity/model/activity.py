@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import datetime
+import json
 from typing import Any, Iterable, Optional, Type, TypeVar, Union, List, Tuple
 from typing_extensions import TypeAlias
 
 from sqlalchemy.orm import relationship, backref, Mapped
 from sqlalchemy import (
     types,
+    CheckConstraint,
     Column,
     ForeignKey,
     or_,
@@ -47,7 +49,14 @@ class Activity(domain_object.DomainObject, BaseModel):
         Column("user_id", types.UnicodeText),
         Column("object_id", types.UnicodeText),
         Column("activity_type", types.UnicodeText),
-        Column("data", JSONB),
+        Column(
+            "data",
+            JSONB(none_as_null=True),
+            CheckConstraint(
+                "jsonb_typeof(data) = 'object'",
+                name="activity_data_object",
+            ),
+        ),
         Column("permission_labels", types.ARRAY(types.Text)),
     )
 
@@ -171,7 +180,10 @@ Index('idx_activity_object_id',
 
 
 def activity_dictize(activity: Activity, context: Context) -> dict[str, Any]:
-    return table_dictize(activity, context)
+    result = table_dictize(activity, context)
+    if result.get("data") is None:
+        result["data"] = {}
+    return result
 
 
 def activity_list_dictize(
@@ -192,7 +204,7 @@ class ActivityDetail(domain_object.DomainObject, BaseModel):
     object_id = Column("object_id", types.UnicodeText)
     object_type = Column("object_type", types.UnicodeText)
     activity_type = Column("activity_type", types.UnicodeText)
-    data = Column("data", JSONB)
+    data = Column("data", types.UnicodeText)
 
     activity: Mapped[Activity] = relationship(
         Activity,
@@ -205,14 +217,14 @@ class ActivityDetail(domain_object.DomainObject, BaseModel):
         object_id: str,
         object_type: str,
         activity_type: str,
-        data: Optional[dict[str, Any]] = None,
+        data: Optional[Union[str, dict[str, Any]]] = None,
     ) -> None:
         self.activity_id = activity_id
         self.object_id = object_id
         self.object_type = object_type
         self.activity_type = activity_type
-        if data is None:
-            self.data = {}
+        if isinstance(data, dict):
+            self.data = json.dumps(data)
         else:
             self.data = data
 

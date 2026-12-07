@@ -18,40 +18,39 @@ depends_on = None
 
 def upgrade():
     op.alter_column(
-        "activity",
-        "data",
-        existing_type=sa.TEXT(),
-        type_=postgresql.JSONB(astext_type=sa.Text()),
-        postgresql_using="data::jsonb",
-        existing_nullable=True,
-    )
-    op.alter_column(
-        "activity_detail",
-        "data",
-        existing_type=sa.TEXT(),
-        type_=postgresql.JSONB(astext_type=sa.Text()),
-        postgresql_using="data::jsonb",
-        existing_nullable=True,
-    )
-    op.alter_column(
         "resource",
         "extras",
         existing_type=sa.TEXT(),
         type_=postgresql.JSONB(astext_type=sa.Text()),
-        postgresql_using="extras::jsonb",
+        postgresql_using="NULLIF(extras, '')::jsonb",
         existing_nullable=True,
+    )
+    op.create_check_constraint(
+        "resource_extras_object",
+        "resource",
+        "jsonb_typeof(extras) = 'object'",
     )
     op.alter_column(
         "resource_view",
         "config",
         existing_type=sa.TEXT(),
         type_=postgresql.JSONB(astext_type=sa.Text()),
-        postgresql_using="config::jsonb",
+        postgresql_using="NULLIF(config, '')::jsonb",
         existing_nullable=True,
+    )
+    op.create_check_constraint(
+        "resource_view_config_object",
+        "resource_view",
+        "jsonb_typeof(config) = 'object'",
     )
 
 
 def downgrade():
+    op.drop_constraint(
+        "resource_view_config_object",
+        "resource_view",
+        type_="check",
+    )
     op.alter_column(
         "resource_view",
         "config",
@@ -59,23 +58,14 @@ def downgrade():
         type_=sa.TEXT(),
         existing_nullable=True,
     )
+    op.drop_constraint(
+        "resource_extras_object",
+        "resource",
+        type_="check",
+    )
     op.alter_column(
         "resource",
         "extras",
-        existing_type=postgresql.JSONB(astext_type=sa.Text()),
-        type_=sa.TEXT(),
-        existing_nullable=True,
-    )
-    op.alter_column(
-        "activity_detail",
-        "data",
-        existing_type=postgresql.JSONB(astext_type=sa.Text()),
-        type_=sa.TEXT(),
-        existing_nullable=True,
-    )
-    op.alter_column(
-        "activity",
-        "data",
         existing_type=postgresql.JSONB(astext_type=sa.Text()),
         type_=sa.TEXT(),
         existing_nullable=True,
