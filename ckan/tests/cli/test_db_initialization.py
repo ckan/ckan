@@ -117,11 +117,15 @@ def test_init_allows_unrelated_tables(isolated_database):
 @pytest.mark.parametrize("initial_command", ["init", "upgrade"])
 @pytest.mark.parametrize("initially_enabled", [True, False])
 def test_plugin_initialization_paths(
-    isolated_database, plugin, initial_command, initially_enabled
+    isolated_database, monkeypatch, plugin, initial_command, initially_enabled
 ):
-    from ckan.model.meta import metadata
+    import ckan.model.meta as meta
+    from ckan.model.base import BaseModel
     from ckanext.activity.model import activity  # noqa: F401
     from ckanext.tracking import model as tracking_model  # noqa: F401
+
+    # Repository database inspection replaces meta.metadata, not model metadata.
+    monkeypatch.setattr(meta, "metadata", sa.MetaData())
 
     engine, run = isolated_database
     run([plugin] if initially_enabled else [], initial_command)
@@ -173,7 +177,7 @@ def test_plugin_initialization_paths(
                 "compare_server_default": True,
             },
         )
-        assert compare_metadata(context, metadata) == []
+        assert compare_metadata(context, BaseModel.metadata) == []
 
     with engine.begin() as conn:
         if plugin == "activity":
