@@ -6,6 +6,7 @@ from typing import Any
 from flask.sessions import SecureCookieSessionInterface
 from flask_session.redis import RedisSessionInterface
 
+from ckan.common import config
 from ckan.types import CKANApp, Request
 from ckan.lib.redis import connect_to_redis
 
@@ -22,13 +23,13 @@ class RootPathMiddleware(object):
 
     def __call__(self, environ: Any, start_response: Any):
         # SERVER_NAME is used for building external URLs.
-        environ["SERVER_NAME"] = self.app.config["SERVER_NAME"]
+        environ["SERVER_NAME"] = config["SERVER_NAME"]
 
         # SCRIPT_NAME defines the prefix of the URL path. It's set to
         # `ckan.root_path` without locale part. The locale is added manually
         # inside `url_for` helper, which opens a possibility for building
         # cross-locale links(mainly used by language selector).
-        environ["SCRIPT_NAME"] = self.app.config["APPLICATION_ROOT"]
+        environ["SCRIPT_NAME"] = config["APPLICATION_ROOT"].rstrip("/")
 
         return self.app(environ, start_response)
 

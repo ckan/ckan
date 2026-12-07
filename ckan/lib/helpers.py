@@ -334,9 +334,12 @@ def url_for(*args: Any, **kw: Any) -> str:
             locale = i18n.get_identifier_from_locale_class(locale)
 
         allowed_locales = i18n.get_locales()
-        if request and locale not in allowed_locales:
-            locale = cast("str | None", request.environ.get('CKAN_LANG'))
-            is_default = request.environ.get('CKAN_LANG_IS_DEFAULT', True)
+        if locale not in allowed_locales:
+            if request:
+                locale = cast("str | None", request.environ.get('CKAN_LANG'))
+                is_default = request.environ.get('CKAN_LANG_IS_DEFAULT', True)
+            else:
+                locale = None
 
         if locale and not is_default:
             url = _inject_locale(locale, url)
@@ -431,7 +434,7 @@ def full_current_url() -> str:
 @core_helper
 def current_url() -> str:
     ''' Returns current url unquoted'''
-    return request.full_path
+    return request.full_path if request.query_string else request.path
 
 
 @core_helper

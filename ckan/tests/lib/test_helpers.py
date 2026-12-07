@@ -187,6 +187,23 @@ class TestHelpersUrlFor(BaseUrlFor):
             "/dataset/my_dataset?multi=foo&multi=27&multi=27.3&multi=True"
         )
 
+    def test_current_url_without_query_string(self, test_request_context):
+        with test_request_context("/dataset"):
+            assert h.current_url() == "/dataset"
+        with test_request_context("/dataset?q=test"):
+            assert h.current_url() == "/dataset?q=test"
+
+
+def test_url_for_outside_request_context_invalid_locale_and_https(
+    monkeypatch, ckan_config, make_app
+):
+    monkeypatch.setitem(ckan_config, "ckan.site_url", "https://example.com")
+    make_app()
+    assert h.url_for("home.index", locale="not-a-locale") == "/"
+    assert h.url_for("home.index", _external=True) == "https://example.com/"
+    monkeypatch.undo()
+    make_app()
+
 
 class TestHelpersUrlForFlaskandPylons(BaseUrlFor):
     def test_url_for_flask_route_new_syntax(self):

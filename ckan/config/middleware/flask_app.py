@@ -280,8 +280,11 @@ def make_flask_stack() -> CKANApp:
     if not application_root.endswith("/"):
         application_root += "/"
     application_root = application_root.replace("/{{LANG}}", "")
+    parsed_site_url = urlparse(config["ckan.site_url"])
     config["APPLICATION_ROOT"] = application_root
-    config["SERVER_NAME"] = urlparse(config["ckan.site_url"]).netloc
+    config["SERVER_NAME"] = parsed_site_url.netloc
+    if parsed_site_url.scheme:
+        config["PREFERRED_URL_SCHEME"] = parsed_site_url.scheme
 
     # Update Flask config with the CKAN values. We use the common config
     # object as values might have been modified on `load_environment`
@@ -290,6 +293,10 @@ def make_flask_stack() -> CKANApp:
         for key in config_declaration.iter_options()
         if config_declaration[key].has_flag(Flag.flask)
     })
+    app.config["APPLICATION_ROOT"] = config["APPLICATION_ROOT"]
+    app.config["SERVER_NAME"] = config["SERVER_NAME"]
+    if config.get("PREFERRED_URL_SCHEME"):
+        app.config["PREFERRED_URL_SCHEME"] = config["PREFERRED_URL_SCHEME"]
 
     # Do all the Flask-specific stuff before adding other middlewares
     if debug:

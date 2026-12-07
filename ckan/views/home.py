@@ -90,7 +90,9 @@ def robots_txt() -> Response:
 def redirect_locale(target_locale: str, path: Optional[str] = None) -> Any:
     target = f'/{target_locale}/{path}' if path else f'/{target_locale}'
 
-    url = h.url_for_static(target, _external=True, **request.args.to_dict())
+    url = h.url_for_static(
+        target, _external=True, **request.args.to_dict(flat=False)
+    )
 
     return redirect(url, code=308)
 
