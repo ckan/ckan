@@ -367,13 +367,14 @@ def datastore_upsert(
     records = data_dict.pop('records', None)
     data_dict, errors = _validate(data_dict, schema, context)
     if records:
-        data_dict = dict(data_dict, records=records)
+        data_dict['records'] = records
     if errors:
         raise p.toolkit.ValidationError(errors)
 
     p.toolkit.check_access('datastore_upsert', context, data_dict)
 
     resource_id = data_dict['resource_id']
+    include_records = data_dict['include_records']
 
     res = p.toolkit.get_action('resource_show')(
         p.toolkit.fresh_context(context), {'id': resource_id})
@@ -411,9 +412,7 @@ def datastore_upsert(
     if res.get('url_type') in p.toolkit.h.datastore_rw_resource_url_types():
         _schedule_patch_resource_last_modified(resource_id)
 
-    if data_dict.get('include_records', False):
-        return {'records': returned_records or []}
-    return None
+    return {'records': returned_records or []} if include_records else None
 
 
 @logic.side_effect_free
