@@ -119,7 +119,7 @@ class Package(core.StatefulObjectMixin,
     maintainer: Mapped[str]
     maintainer_email: Mapped[str]
     notes: Mapped[str]
-    licensce_id: Mapped[str]
+    license_id: Mapped[str]
     type: Mapped[str]
     owner_org: Mapped[Optional[str]]
     creator_user_id: Mapped[str]
