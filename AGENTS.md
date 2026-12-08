@@ -22,6 +22,9 @@ CKAN is an open-source data portal platform built with Python.
   the one that flags the use of automated tools.
 * Keep texts short. Describe the issues addressed and changes made in a small number of sentences. Keep commit
   messages short and descriptive. If available, prefix the commit message with the issue number (e.g. `[#1234] Some changes`)
+* Keep Git commit authorship limited to human contributors. Do not set an AI agent's name or email as the commit
+  author or add an AI agent as a `Co-authored-by` trailer. Use the contributor's existing Git identity and do not
+  change Git identity configuration.
 * Once a PR exists, add a changelog fragment in the `changes` directory in the form `changes/{pr_number}.{type}`
   where `type` is one of `bugfix`, `feature`, `misc` or `removal`.
 * Run linting and type checking commands before submitting (see sections below).
@@ -47,23 +50,18 @@ CKAN is an open-source data portal platform built with Python.
 
 ### Testing
 
-Always run the following commands with the custom configuration file with `--ckan-ini=test-core.ini`
+Run automated tests in the Docker Compose environment defined in `test-infrastructure/`. Do not run
+`pytest` directly on the host. Run the commands from that directory:
 
 ```bash
-# Run all tests
-pytest --ckan-ini=test-core.ini
-
-# Run tests for a specific module
-pytest --ckan-ini=test-core.ini ckan/tests/logic
-
-# Run tests for a specific file
-pytest --ckan-ini=test-core.ini ckan/tests/logic/test_action.py
+# Set up the test environment (first run, or after tearing it down)
+./setup.sh
 
 # Run a single test
-pytest --ckan-ini=test-core.ini ckan/tests/logic/test_action.py::TestPackageShow::test_package_show
+docker compose exec ckan pytest -vv --ckan-ini=test-core-ci.ini ckan/tests/logic/test_action.py::TestPackageShow::test_package_show
 
-# Run tests matching a pattern
-pytest --ckan-ini=test-core.ini -k "test_package"
+# Tear down the test environment when finished
+./teardown.sh
 ```
 
 ### Linting and Type Checking
