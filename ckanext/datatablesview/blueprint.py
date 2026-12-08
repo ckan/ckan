@@ -18,7 +18,6 @@ from ckan.plugins.toolkit import (
     request,
 )
 import re
-import unicodedata
 
 datatablesview = Blueprint(u'datatablesview', __name__)
 
@@ -106,7 +105,6 @@ def ajax(resource_view_id: str):
         if v:
             k = str(request.form[u'columns[%d][name]' % i])
             # replace non-alphanumeric characters with FTS wildcard (_)
-            # and preserve Unicode characters (especially useful for Latin languages)
             v = re.sub(r'[^\w\-]+', '_', v, flags=re.UNICODE)
             # append ':*' so we can do partial FTS searches
             colsearch_dict[k] = v + u':*'
@@ -199,7 +197,6 @@ def filtered_download(resource_view_id: str):
             if v:
                 k = column[u'name']
                 # replace non-alphanumeric characters with FTS wildcard (_)
-                # and preserve Unicode characters (especially useful for Latin languages)
                 v = re.sub(r'[^\w\-]+', '_', v, flags=re.UNICODE)
                 # append ':*' so we can do partial FTS searches
                 colsearch_dict[k] = v + u':*'
