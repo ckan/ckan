@@ -794,7 +794,7 @@ class TestDatastoreUpsert(object):
             ]
         }
         result = helpers.call_action("datastore_upsert", **data)
-        assert 'records' not in result
+        assert result is None
 
     @pytest.mark.ckan_config("ckan.plugins", "datastore")
     @pytest.mark.usefixtures("clean_datastore", "with_plugins")
@@ -834,7 +834,7 @@ class TestDatastoreUpsert(object):
             "include_records": True
         }
         result = helpers.call_action("datastore_upsert", **data)
-        assert 'records' in result
+        assert set(result) == {'records'}
         for r in result['records']:
             assert '_id' in r
             assert r['metadata'] == {"updated": True}
@@ -1054,7 +1054,7 @@ class TestDatastoreInsert(object):
             ]
         }
         result = helpers.call_action("datastore_upsert", **data)
-        assert 'records' not in result
+        assert result is None
 
     @pytest.mark.ckan_config("ckan.plugins", "datastore")
     @pytest.mark.usefixtures("clean_datastore", "with_plugins")
@@ -1083,7 +1083,7 @@ class TestDatastoreInsert(object):
             "include_records": True
         }
         result = helpers.call_action("datastore_upsert", **data)
-        assert 'records' in result
+        assert set(result) == {'records'}
         for r in result['records']:
             assert '_id' in r
 
@@ -1362,7 +1362,7 @@ class TestDatastoreUpdate(object):
             ]
         }
         result = helpers.call_action("datastore_upsert", **data)
-        assert 'records' not in result
+        assert result is None
 
     @pytest.mark.ckan_config("ckan.plugins", "datastore")
     @pytest.mark.usefixtures("clean_datastore", "with_plugins")

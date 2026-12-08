@@ -1195,8 +1195,7 @@ def _record_error(
 def insert_data(
         context: Context, data_dict: dict[str, Any]
 ) -> list[dict[str, Any]] | None:
-    data_dict['method'] = _INSERT
-    return upsert_data(context, data_dict)
+    return upsert_data(context, dict(data_dict, method=_INSERT))
 
 
 def upsert_data(
@@ -1330,7 +1329,6 @@ def validate(context: Context, data_dict: dict[str, Any]):
                                                    fields_types)
 
     # Remove default elements in data_dict
-    data_dict_copy.pop('connection_url', None)
     data_dict_copy.pop('resource_id', None)
 
     data_dict_copy.pop('id', None)
@@ -1726,7 +1724,9 @@ def _create_fulltext_trigger(connection: Any, resource_id: str):
             table=identifier(resource_id))))
 
 
-def upsert(context: Context, data_dict: dict[str, Any]):
+def upsert(
+        context: Context, data_dict: dict[str, Any], connection_url: str
+) -> list[dict[str, Any]] | None:
     '''
     This method combines upsert insert and update on the datastore. The method
     that will be used is defined in the method variable.
@@ -1734,8 +1734,7 @@ def upsert(context: Context, data_dict: dict[str, Any]):
     Any error results in total failure! For now pass back the actual error.
     Should be transactional.
     '''
-    backend = DatastorePostgresqlBackend.get_active_backend()
-    engine = backend._get_write_engine()  # type: ignore
+    engine = _get_engine_from_url(connection_url)
     context['connection'] = engine.connect()
     timeout = context.get('query_timeout', _TIMEOUT)
 
@@ -1749,9 +1748,7 @@ def upsert(context: Context, data_dict: dict[str, Any]):
             trans.rollback()
         else:
             trans.commit()
-        if returned_records is not None:
-            data_dict = dict(data_dict, records=returned_records)
-        return data_dict
+        return returned_records
     except IntegrityError as e:
         pgcode = _get_pgcode(e)
         if pgcode == _PG_ERR_CODE['unique_violation']:
@@ -1783,7 +1780,7 @@ def upsert(context: Context, data_dict: dict[str, Any]):
         context['connection'].close()
 
 
-def search(context: Context, data_dict: dict[str, Any]):
+def search(context: Context, data_dict: dict[str, Any]) -> dict[str, Any]:
     backend = DatastorePostgresqlBackend.get_active_backend()
     engine = backend._get_read_engine()  # type: ignore
     _cache_types(engine)
@@ -2337,12 +2334,12 @@ class DatastorePostgresqlBackend(DatastoreBackend):
         finally:
             context['connection'].close()
 
-    def upsert(self, context: Context, data_dict: dict[str, Any]):
-        data_dict['connection_url'] = self.write_url
-        return upsert(context, data_dict)
+    def upsert(
+            self, context: Context, data_dict: dict[str, Any]
+    ) -> list[dict[str, Any]] | None:
+        return upsert(context, data_dict, connection_url=self.write_url)
 
     def search(self, context: Context, data_dict: dict[str, Any]):
-        data_dict['connection_url'] = self.write_url
         return search(context, data_dict)
 
     def search_sql(self, context: Context, data_dict: dict[str, Any]):
