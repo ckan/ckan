@@ -142,6 +142,8 @@ class ValidationError(ActionError):
                     summary[_('Tags')] = error[0]
                 elif isinstance(error, str):
                     summary[_(prettify(key))] = error
+                elif isinstance(error, dict):
+                    summary[_(prettify(key))] = next(iter(error.values()))[0]
                 else:
                     assert isinstance(error, list)
                     summary[_(prettify(key))] = error[0]

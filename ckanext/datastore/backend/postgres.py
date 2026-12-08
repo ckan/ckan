@@ -101,7 +101,8 @@ else:
     log.warning("Running datastore without CKAN")
 
     class ValidationError(Exception):
-        def __init__(self, error_dict: ErrorDict):
+        def __init__(self, error_dict: ErrorDict,
+                     error_summary: dict[str, str] | None = None):
             pprint.pprint(error_dict)
 
 def is_single_statement(sql: str, params: dict[str, Any] | None = None) -> bool:
@@ -1155,11 +1156,12 @@ def _load_records(
     result = context['connection'].execute(
         sa.text(
             'SELECT load_records(:table, CAST(:fields AS text[]), '
-            'CAST(:rows AS text[][]), true, :include, :method)'),
+            'CAST(:rows AS text[][]), :stop_on_error, :include, :method)'),
         {
             'table': data_dict['resource_id'],
             'fields': fields,
             'rows': rows,
+            'stop_on_error': not data_dict.get('collect_errors', False),
             'include': data_dict['include_records'],
             'method': method,
         }).scalar()
@@ -1255,15 +1257,20 @@ def upsert_data(context: Context, data_dict: dict[str, Any]):
             batches.setdefault(used, []).append(num)
 
     loaded: dict[int, dict[str, Any]] = {}
+    row_errors: dict[int, list[str]] = {}
     for batch_fields, indexes in batches.items():
         batch_records = [records[num] for num in indexes]
         result = _load_records(
             context, data_dict, list(batch_fields), types, batch_records,
             method)
         if result.errors:
-            batch_key_names = ['_id'] if '_id' in batch_fields else unique_keys
-            _record_error(
-                result.errors, indexes, method, records, batch_key_names)
+            if not data_dict.get('collect_errors', False):
+                batch_key_names = ['_id'] if '_id' in batch_fields else unique_keys
+                _record_error(
+                    result.errors, indexes, method, records, batch_key_names)
+            for row, message in result.errors:
+                row_errors.setdefault(indexes[row], []).append(message)
+            continue
         if data_dict['include_records']:
             returned_fields = result.fields
             returned_records = result.records
@@ -1274,6 +1281,9 @@ def upsert_data(context: Context, data_dict: dict[str, Any]):
                 loaded[num] = {
                     name: values[pos]
                     for name, pos in zip(returned, positions)}
+
+    if row_errors:
+        raise ValidationError({'records': row_errors})
 
     if data_dict['include_records']:
         data_dict['records'] = [loaded[num] for num in sorted(loaded)]
