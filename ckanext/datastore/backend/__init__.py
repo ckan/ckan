@@ -123,14 +123,16 @@ class DatastoreBackend:
         """
         raise NotImplementedError()
 
-    def upsert(self, context: Context, data_dict: dict[str, Any]) -> Any:
+    def upsert(
+            self, context: Context, data_dict: dict[str, Any]
+    ) -> list[dict[str, Any]] | None:
         """Update or create resource depending on data_dict param.
 
         Called by `datastore_upsert`.
 
         :param data_dict: See `ckanext.datastore.logic.action.datastore_upsert`
-        :returns: The modified data object
-        :rtype: dictionary
+        :returns: The modified records if requested, otherwise None
+        :rtype: list of dictionaries or None
         """
         raise NotImplementedError()
 

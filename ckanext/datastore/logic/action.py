@@ -298,7 +298,9 @@ def datastore_run_triggers(context: Context, data_dict: dict[str, Any]) -> int:
     return results.rowcount
 
 
-def datastore_upsert(context: Context, data_dict: dict[str, Any]):
+def datastore_upsert(
+        context: Context, data_dict: dict[str, Any]
+) -> dict[str, list[dict[str, Any]]] | None:
     '''Updates or inserts into a table in the DataStore
 
     The datastore_upsert API action allows you to add or edit records to
@@ -354,12 +356,14 @@ def datastore_upsert(context: Context, data_dict: dict[str, Any]):
 
     **Results:**
 
-    :returns: The modified data object.
-    :rtype: dictionary
+    :returns: A dictionary containing returned records if ``include_records``
+        is True, otherwise None.
+    :rtype: dictionary or None
 
     '''
     backend = DatastoreBackend.get_active_backend()
     schema = context.get('schema', dsschema.datastore_upsert_schema())
+    data_dict = dict(data_dict)
     records = data_dict.pop('records', None)
     data_dict, errors = _validate(data_dict, schema, context)
     if records:
@@ -370,6 +374,7 @@ def datastore_upsert(context: Context, data_dict: dict[str, Any]):
     p.toolkit.check_access('datastore_upsert', context, data_dict)
 
     resource_id = data_dict['resource_id']
+    include_records = data_dict['include_records']
 
     res = p.toolkit.get_action('resource_show')(
         p.toolkit.fresh_context(context), {'id': resource_id})
@@ -388,7 +393,7 @@ def datastore_upsert(context: Context, data_dict: dict[str, Any]):
         ccancel = _cancel_calculate_record_count(resource_id)
 
     try:
-        result = backend.upsert(context, data_dict)
+        returned_records = backend.upsert(context, data_dict)
     except:
         # if we canceled an earlier count job, reschedule before failing
         if ccancel:
@@ -396,11 +401,6 @@ def datastore_upsert(context: Context, data_dict: dict[str, Any]):
         raise
 
     p.toolkit.signals.datastore_upsert.send(resource_id, records=records)
-
-    result.pop('id', None)
-    result.pop('connection_url', None)
-    if not data_dict.pop('include_records', False):
-        result.pop('records', None)
 
     if not ccount or ccount == 'background':
         backend.clear_table_stats(res['id'])
@@ -412,7 +412,7 @@ def datastore_upsert(context: Context, data_dict: dict[str, Any]):
     if res.get('url_type') in p.toolkit.h.datastore_rw_resource_url_types():
         _schedule_patch_resource_last_modified(resource_id)
 
-    return result
+    return {'records': returned_records or []} if include_records else None
 
 
 @logic.side_effect_free
@@ -775,7 +775,6 @@ def datastore_search(context: Context, data_dict: dict[str, Any]):
 
     result = backend.search(context, data_dict)
     result.pop('id', None)
-    result.pop('connection_url', None)
     return result
 
 
