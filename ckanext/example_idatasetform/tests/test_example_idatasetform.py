@@ -130,7 +130,7 @@ def user():
 
 
 @pytest.fixture
-def temp_dataset():
+def temp_dataset(with_plugins):
     created = []
     def dataset(**kwargs):
         pkg = factories.Dataset(**kwargs)
@@ -595,7 +595,6 @@ class TestDatasetMultiTypes(object):
         url = url_for(type_ + '.read', id=dataset['name'])
         resp = app.get(url, status=200)
         assert resp.body == 'Hello, {}!'.format(type_)
-        helpers.call_action("package_delete", id=dataset['id'])
 
 
 @pytest.mark.ckan_config("ckan.plugins", u"example_idatasetform_inherit")
@@ -605,4 +604,3 @@ def test_validation_works_on_default_validate(temp_dataset):
     dataset = temp_dataset(name="my_dataset", type="custom_dataset")
 
     assert dataset["name"] == "my_dataset"
-    helpers.call_action("package_delete", id=dataset['id'])
