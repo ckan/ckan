@@ -13,6 +13,13 @@ def test_info_success():
     data = {
         "resource_id": resource["id"],
         "force": True,
+        "fields": [
+            {"id": "from", "type": "text", "info": {
+                "label": "Origin", "notes": "Country of origin",
+            }},
+            {"id": "to", "type": "text"},
+            {"id": "num", "type": "integer"},
+        ],
         "records": [
             {"from": "Brazil", "to": "Brazil", "num": 2},
             {"from": "Brazil", "to": "Italy", "num": 22},
@@ -39,6 +46,9 @@ def test_info_success():
     assert len(info["fields"]) == 3, info["fields"]
     assert info["fields"][0]["id"] == "from"
     assert info["fields"][0]["type"] == "text"
+    assert info["fields"][0]["info"] == {
+        "label": "Origin", "notes": "Country of origin",
+    }
     assert info["fields"][0]["schema"]["native_type"] == "text"
     assert not info["fields"][0]["schema"]["is_index"]
     assert info["fields"][2]["id"] == "num"
@@ -92,20 +102,3 @@ def test_api_info(app):
     content = page.get_data(as_text=True)
     for html in expected_html:
         assert html in content
-
-
-@pytest.mark.ckan_config("ckan.plugins", "datastore")
-@pytest.mark.usefixtures("clean_datastore", "with_plugins")
-def test_info_returns_data_dictionary():
-    resource = factories.Resource()
-    info = {"label": "Origin", "notes": "Country of origin"}
-    helpers.call_action(
-        "datastore_create",
-        resource_id=resource["id"],
-        force=True,
-        fields=[{"id": "from", "type": "text", "info": info}],
-    )
-
-    result = helpers.call_action("datastore_info", id=resource["id"])
-
-    assert result["fields"][0]["info"] == info
