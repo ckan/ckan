@@ -1192,13 +1192,16 @@ def _record_error(
     })
 
 
-def insert_data(context: Context, data_dict: dict[str, Any]):
+def insert_data(
+        context: Context, data_dict: dict[str, Any]
+) -> list[dict[str, Any]] | None:
     data_dict['method'] = _INSERT
-    result = upsert_data(context, data_dict)
-    return result
+    return upsert_data(context, data_dict)
 
 
-def upsert_data(context: Context, data_dict: dict[str, Any]):
+def upsert_data(
+        context: Context, data_dict: dict[str, Any]
+) -> list[dict[str, Any]] | None:
     '''insert all data from records'''
     if not data_dict.get('records'):
         return
@@ -1286,7 +1289,7 @@ def upsert_data(context: Context, data_dict: dict[str, Any]):
         raise ValidationError({'records': row_errors})
 
     if data_dict['include_records']:
-        data_dict['records'] = [loaded[num] for num in sorted(loaded)]
+        return [loaded[num] for num in sorted(loaded)]
 
 
 def validate(context: Context, data_dict: dict[str, Any]):
@@ -1741,11 +1744,13 @@ def upsert(context: Context, data_dict: dict[str, Any]):
         # check if table already existes
         context['connection'].execute(sa.text(
             f"SET LOCAL statement_timeout TO {timeout}"))
-        upsert_data(context, data_dict)
+        returned_records = upsert_data(context, data_dict)
         if data_dict.get(u'dry_run', False):
             trans.rollback()
         else:
             trans.commit()
+        if returned_records is not None:
+            data_dict = dict(data_dict, records=returned_records)
         return data_dict
     except IntegrityError as e:
         pgcode = _get_pgcode(e)
@@ -2295,10 +2300,12 @@ class DatastorePostgresqlBackend(DatastoreBackend):
                     context['connection'],
                     data_dict['resource_id'],
                     data_dict['triggers'])
-            insert_data(context, data_dict)
+            returned_records = insert_data(context, data_dict)
             create_indexes(context, data_dict)
             create_alias(context, data_dict)
             trans.commit()
+            if returned_records is not None:
+                return dict(data_dict, records=returned_records)
             return data_dict
         except IntegrityError as e:
             pgcode = _get_pgcode(e)
