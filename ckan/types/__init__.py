@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     import ckan.model as model
     from ckan.tests.helpers import CKANTestApp
     from ckanext.activity.model import Activity
+    from ckanext.relationships.model import PackageRelationship
     from file_keeper.core.types import LocationTransformer
 
 __all__ = [
@@ -134,7 +135,7 @@ class Context(TypedDict, total=False):
     task_status: model.TaskStatus
     resource: model.Resource
     resource_view: model.ResourceView
-    relationship: model.PackageRelationship
+    relationship: "PackageRelationship"
     api_version: int
     dataset_counts: dict[str, Any]
     limits: dict[str, Any]

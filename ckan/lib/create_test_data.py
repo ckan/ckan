@@ -42,12 +42,6 @@ class CreateTestData(object):
         cls.create_arbitrary(gov_items, extra_user_names=extra_users)
 
     @classmethod
-    def create_family_test_data(cls, extra_users: list[str] = []):
-        cls.create_arbitrary(family_items,
-                              relationships=family_relationships,
-                              extra_user_names=extra_users)
-
-    @classmethod
     def create_group_hierarchy_test_data(
             cls, extra_users: list[dict[str, Any]] = []):
         cls.create_users(group_hierarchy_users)
@@ -137,7 +131,6 @@ class CreateTestData(object):
     @classmethod
     def create_arbitrary(
             cls, package_dicts: Union[dict[str, Any], list[dict[str, Any]]],
-            relationships: list[dict[str, Any]] = [],
             extra_user_names: list[str] = [],
             extra_group_names: list[str] = []):
         '''Creates packages and a few extra objects as well at the
@@ -148,7 +141,6 @@ class CreateTestData(object):
         @param extra_group_names - a list of group names to create. No
                                properties get set though.
         '''
-        assert isinstance(relationships, (list, tuple))
         assert isinstance(extra_user_names, (list, tuple))
         assert isinstance(extra_group_names, (list, tuple))
         model.Session.remove()
@@ -284,18 +276,6 @@ class CreateTestData(object):
         if needs_commit:
             model.repo.commit_and_remove()
             needs_commit = False
-
-        if relationships:
-            def get_pkg(pkg_name: str):
-                pkg = model.Package.by_name(str(pkg_name))
-                assert pkg
-                return pkg
-            for subject_name, relationship, object_name in relationships:
-                get_pkg(subject_name).add_relationship(
-                    str(relationship), get_pkg(object_name))
-                needs_commit = True
-
-            model.repo.commit_and_remove()
 
 
     @classmethod
@@ -731,23 +711,6 @@ It appears that the website is under a CC-BY-SA license. Legal status of the dat
  * <http://www.opengov.se/data/open/>'''
               },
              ]
-
-family_items = [{'name':u'abraham', 'title':u'Abraham'},
-                {'name':u'homer', 'title':u'Homer'},
-                {'name':u'homer_derived', 'title':u'Homer Derived'},
-                {'name':u'beer', 'title':u'Beer'},
-                {'name':u'bart', 'title':u'Bart'},
-                {'name':u'lisa', 'title':u'Lisa'},
-                {'name':u'marge', 'title':u'Marge'},
-                ]
-family_relationships = [('abraham', 'parent_of', 'homer'),
-                        ('homer', 'parent_of', 'bart'),
-                        ('homer', 'parent_of', 'lisa'),
-                        ('marge', 'parent_of', 'lisa'),
-                        ('marge', 'parent_of', 'bart'),
-                        ('homer_derived', 'derives_from', 'homer'),
-                        ('homer', 'depends_on', 'beer'),
-                        ]
 
 gov_items = [
     {'name':'private-fostering-england-2009',

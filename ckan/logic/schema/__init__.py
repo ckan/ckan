@@ -4,7 +4,6 @@ import inspect
 from functools import wraps
 from typing import Any, Callable, Iterable, cast
 
-import ckan.model
 import ckan.plugins as plugins
 from ckan.logic import get_validator
 from ckan.types import (
@@ -168,8 +167,6 @@ def default_create_package_schema(
         'extras': default_extras_schema(),
         'save': [ignore],
         'return_to': [ignore],
-        'relationships_as_object': default_relationship_schema(),
-        'relationships_as_subject': default_relationship_schema(),
         'groups': {
             'id': [ignore_missing, unicode_safe],
             'name': [ignore_missing, unicode_safe],
@@ -393,49 +390,6 @@ def default_show_extras_schema(
         'key': [not_empty],
         'value': [not_empty],
     }
-
-
-@validator_args
-def default_relationship_schema(ignore_missing: Validator,
-                                unicode_safe: Validator, not_empty: Validator,
-                                one_of: ValidatorFactory,
-                                ignore: Validator) -> Schema:
-    return {
-        'id': [ignore_missing, unicode_safe],
-        'subject': [ignore_missing, unicode_safe],
-        'object': [ignore_missing, unicode_safe],
-        'type': [not_empty,
-                 one_of(ckan.model.PackageRelationship.get_all_types())],
-        'comment': [ignore_missing, unicode_safe],
-        'state': [ignore],
-    }
-
-
-@validator_args
-def default_create_relationship_schema(empty: Validator, not_empty: Validator,
-                                       unicode_safe: Validator,
-                                       package_id_or_name_exists: Validator):
-    schema = default_relationship_schema()
-    schema['id'] = [empty]
-    schema['subject'] = [not_empty, unicode_safe, package_id_or_name_exists]
-    schema['object'] = [not_empty, unicode_safe, package_id_or_name_exists]
-
-    return schema
-
-
-@validator_args
-def default_update_relationship_schema(
-        ignore_missing: Validator, package_id_not_changed: Validator):
-    schema = default_relationship_schema()
-    schema['id'] = [ignore_missing, package_id_not_changed]
-
-    # Todo: would like to check subject, object & type haven't changed, but
-    # no way to do this in schema
-    schema['subject'] = [ignore_missing]
-    schema['object'] = [ignore_missing]
-    schema['type'] = [ignore_missing]
-
-    return schema
 
 
 @validator_args

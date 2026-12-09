@@ -555,3 +555,13 @@ ckanext.activity.logic.action
 
 .. automodule:: ckanext.activity.logic.action
    :members:
+
+ckanext.relationships.logic.action
+==================================
+
+.. note::
+
+   These actions are only available when the ``relationships`` plugin is enabled.
+
+.. automodule:: ckanext.relationships.logic.action
+   :members: package_relationship_create, package_relationships_list, package_relationship_update, package_relationship_delete

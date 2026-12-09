@@ -10,10 +10,10 @@ from typing import (
 
 import datetime
 import logging
-from typing_extensions import TypeAlias, Self
+from typing_extensions import Self
 
 import sqlalchemy as sa
-from sqlalchemy.sql import and_, or_
+from sqlalchemy.sql import and_
 from sqlalchemy import (orm, types, Column, Table, ForeignKey, Index,
                         CheckConstraint)
 from sqlalchemy.dialects.postgresql import JSONB
@@ -31,13 +31,12 @@ from ckan.types import Query
 
 if TYPE_CHECKING:
     from ckan.model import (
-     PackageRelationship, Resource,
+     Resource,
      PackageTag, Tag, Vocabulary,
      Group,
     )
 
 Mapped = orm.Mapped
-PrintableRelationship: TypeAlias = "tuple[Package, str, Optional[str]]"
 
 logger = logging.getLogger(__name__)
 
@@ -133,9 +132,6 @@ class Package(core.StatefulObjectMixin,
     package_tags: Mapped[list["PackageTag"]]
 
     resources_all: Mapped[list["Resource"]]
-
-    relationships_as_subject: Mapped['PackageRelationship']
-    relationships_as_object: Mapped['PackageRelationship']
 
     _license_register: ClassVar['_license.LicenseRegister']
 
@@ -283,7 +279,6 @@ class Package(core.StatefulObjectMixin,
         site_url = config.get('ckan.site_url')
         if site_url:
             _dict['ckan_url'] = '%s/dataset/%s' % (site_url, self.name)
-        _dict['relationships'] = [rel.as_dict(self, ref_package_by=ref_package_by) for rel in self.get_relationships()]
         _dict['metadata_modified'] = self.metadata_modified.isoformat() \
             if self.metadata_modified else None
         _dict['metadata_created'] = self.metadata_created.isoformat() \
@@ -293,122 +288,6 @@ class Package(core.StatefulObjectMixin,
         _dict['type'] = self.type or u'dataset'
         return _dict
 
-    def add_relationship(self, type_: str, related_package: Self,
-                         comment: str=u''):
-        '''Creates a new relationship between this package and a
-        related_package. It leaves the caller to commit the change.
-
-        Raises KeyError if the type_ is invalid.
-        '''
-        from ckan.model import package_relationship
-        if type_ in package_relationship.PackageRelationship.get_forward_types():
-            subject = self
-            object_ = related_package
-            direction = "forward"
-        elif type_ in package_relationship.PackageRelationship.get_reverse_types():
-            rev_type = package_relationship.PackageRelationship.reverse_to_forward_type(type_)
-            assert rev_type
-            type_ = rev_type
-            subject = related_package
-            object_ = self
-            direction = "reverse"
-        else:
-            raise KeyError('Package relationship type: %r' % type_)
-
-        rels = self.get_relationships(with_package=related_package,
-                                      type=type_, active=False, direction=direction)
-        if rels:
-            rel = rels[0]
-            if comment:
-                rel.comment=comment
-            if rel.state == core.State.DELETED:
-                rel.undelete()
-        else:
-            rel = package_relationship.PackageRelationship(
-                subject=subject,
-                object=object_,
-                type=type_,
-                comment=comment)
-        meta.Session.add(rel)
-        return rel
-
-    def get_relationships(
-            self, with_package: Optional["Package"]=None, type:
-            Optional[str]=None, active: bool=True,
-            direction: str='both') -> list["PackageRelationship"]:
-        '''Returns relationships this package has.
-        Keeps stored type/ordering (not from pov of self).'''
-        assert direction in ('both', 'forward', 'reverse')
-        if with_package:
-            assert isinstance(with_package, Package)
-        from ckan.model.package_relationship import PackageRelationship
-        forward_filters: Any = [PackageRelationship.subject==self]
-        reverse_filters: Any = [PackageRelationship.object==self]
-        if with_package:
-            forward_filters.append(PackageRelationship.object==with_package)
-            reverse_filters.append(PackageRelationship.subject==with_package)
-        if active:
-            forward_filters.append(PackageRelationship.state==core.State.ACTIVE)
-            reverse_filters.append(PackageRelationship.state==core.State.ACTIVE)
-        if type:
-            forward_filters.append(PackageRelationship.type==type)
-            reverse_type = PackageRelationship.reverse_type(type)
-            reverse_filters.append(PackageRelationship.type==reverse_type)
-        q = meta.Session.query(PackageRelationship)
-        if direction == 'both':
-            q = q.filter(or_(
-            and_(*forward_filters),
-            and_(*reverse_filters),
-            ))
-        elif direction == 'forward':
-            q = q.filter(and_(*forward_filters))
-        elif direction == 'reverse':
-            q = q.filter(and_(*reverse_filters))
-        return q.all()
-
-    def get_relationships_with(
-            self, other_package: "Package", type: Optional[str]=None,
-            active: bool=True) -> list["PackageRelationship"]:
-        return self.get_relationships(with_package=other_package,
-                                      type=type,
-                                      active=active)
-
-    def get_relationships_printable(self) -> list[PrintableRelationship]:
-        '''Returns a list of tuples describing related packages, including
-        non-direct relationships (such as siblings).
-        @return: e.g. [(annakarenina, u"is a parent"), ...]
-        '''
-        from ckan.model.package_relationship import PackageRelationship
-        rel_list: list[PrintableRelationship] = []
-        for rel in self.get_relationships():
-            if rel.subject == self:
-                type_printable = PackageRelationship.make_type_printable(rel.type)
-                rel_list.append((rel.object, type_printable, rel.comment))
-            else:
-                type_ = PackageRelationship.forward_to_reverse_type(rel.type)
-                assert type_
-                type_printable = PackageRelationship.make_type_printable(type_)
-                rel_list.append((rel.subject, type_printable, rel.comment))
-        # sibling types
-        # e.g. 'gary' is a child of 'mum', looking for 'bert' is a child of 'mum'
-        # i.e. for each 'child_of' type relationship ...
-        for rel_as_subject in self.get_relationships(direction='forward'):
-            if rel_as_subject.state != core.State.ACTIVE:
-                continue
-            # ... parent is the object
-            parent_pkg = rel_as_subject.object
-            # Now look for the parent's other relationships as object ...
-            for parent_rel_as_object in parent_pkg.get_relationships(direction='reverse'):
-                if parent_rel_as_object.state != core.State.ACTIVE:
-                    continue
-                # and check children
-                child_pkg = parent_rel_as_object.subject
-                if (child_pkg != self and
-                    parent_rel_as_object.type == rel_as_subject.type and
-                    child_pkg.state == core.State.ACTIVE):
-                    type_printable = PackageRelationship.inferred_types_printable['sibling']
-                    rel_list.append((child_pkg, type_printable, None))
-        return sorted(list(set(rel_list)))
     #
     ## Licenses are currently integrated into the domain model here.
 

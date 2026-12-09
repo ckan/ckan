@@ -250,21 +250,6 @@ def package_dictize(
     else:
         result_dict["organization"] = None
 
-    # relations
-    rel = model.package_relationship_table
-    q = select(
-        rel
-    ).where(rel.c["subject_package_id"] == pkg.id)
-    result = execute(q, rel, context)
-    result_dict["relationships_as_subject"] = \
-        d.obj_list_dictize(result, context)
-    q = select(
-        rel
-    ).where(rel.c["object_package_id"] == pkg.id)
-    result = execute(q, rel, context)
-    result_dict["relationships_as_object"] = \
-        d.obj_list_dictize(result, context)
-
     # Extra properties from the domain object
 
     # isopen
