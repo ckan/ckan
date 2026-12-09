@@ -114,7 +114,7 @@ class Member(core.StatefulObjectMixin,
 
         Given the design of the member table and the lack of a CASCADE trigger, manually
         deleted entities will not properly drop it's member row. This can cause member_list
-        to return users or datasets that no longer exist in the system.
+        to return users or packages that no longer exist in the system.
 
         Returns a query object
         """
@@ -213,7 +213,7 @@ class Group(core.StatefulObjectMixin,
 
     def set_approval_status(self, status: str) -> None:
         """
-            Aproval status can be set on a group, where currently it does
+            Approval status can be set on a group, where currently it does
             nothing other than act as an indication of whether it was
             approved or not. It may be that we want to tie the object
             status to the approval status
@@ -380,10 +380,10 @@ class Group(core.StatefulObjectMixin,
             filter(group_table.c["id"] == self.id).\
             filter(member_table.c["state"] == 'active')
 
-        # orgs do not show private datasets unless the user is a member
+        # orgs do not show private packages unless the user is a member
         if self.is_organization and not user_is_org_member:
             query = query.filter(_package.Package.private == false())
-        # groups (not orgs) never show private datasets
+        # groups (not orgs) never show private packages
         if not self.is_organization:
             query = query.filter(_package.Package.private == false())
 
@@ -443,7 +443,7 @@ meta.registry.map_imperatively(Member, member_table, properties={
 
 
 # Should there arise a bug that allows loops in the group hierarchy, then it
-# will lead to infinite recursion, tieing up postgres processes at 100%, and
+# will lead to infinite recursion, tying up postgres processes at 100%, and
 # the server will suffer. To avoid ever failing this badly, we put in this
 # limit on recursion.
 MAX_RECURSES: int = 8

@@ -1,6 +1,6 @@
 /*!
-  Highlight.js v11.9.0 (git: 4e29f6a70b)
-  (c) 2006-2024 undefined and other contributors
+  Highlight.js v11.9.0 (git: db6c416b53)
+  (c) 2006-2026 undefined and other contributors
   License: BSD-3-Clause
  */
 var hljs = (function () {

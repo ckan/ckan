@@ -317,7 +317,7 @@ groups:
             supported by `Flask-Session
             <https://flask-session.readthedocs.io/en/latest/config.html#SESSION_TYPE>`_
             like ``redis``, ``filesystem``, etc. Keep in mind
-            that certaint session types require additional Python packages and configuration settings.
+            that certain session types require additional Python packages and configuration settings.
             Setting a not supported value will raise an exception on startup.
 
       - key: SESSION_COOKIE_NAME
@@ -549,7 +549,7 @@ groups:
 
       - key: ckan.auth.user_create_organizations
         type: bool
-        default: true
+        default: false
         example: "false"
         description: Allow users to create organizations.
 
@@ -779,6 +779,12 @@ groups:
           Set to False to disable Flask-Babel I18N support.
           Also set to False if you want to use WTForms’s built-in messages directly, see more info here.
 
+      - key: WTF_CSRF_META_NAME
+        flask: true
+        default: csrf-token
+        description: |
+          Value of the name attribute rendered by csrf_meta_tag().
+
   - annotation: Flask-Login Remember me cookie settings
     options:
       - key: REMEMBER_COOKIE_NAME
@@ -938,7 +944,7 @@ groups:
           By default, deleted datasets are removed from the search index so are no
           longer available in searches. To keep them in the search index, set this
           setting to ``False``. This will enable the  ``include_deleted``
-          parameter in the  :py:func:`ckan.logic.action.get.package_search`
+          parameter in the  :py:func:`ckan.logic.action.package.package_search`
           API action.
 
       - key: ckan.search.solr_commit
@@ -1172,6 +1178,20 @@ groups:
           With this option, instead of using the default `css/main` asset with
           the theme, you can use your own.
 
+      - key: ckan.theme.enable_dark_mode
+        type: bool
+        default: true
+        example: false
+        description: |
+          Enables dark theme support for the default theme.
+
+          When enabled (the default), visitors can switch between light and dark
+          mode with the toggle button in the account masthead, and the initial
+          theme follows the browser's ``prefers-color-scheme`` setting.
+
+          When disabled, the toggle button is hidden and the automatic detection
+          is turned off, so the site is always rendered in light mode.
+
       - key: ckan.favicon
         default: /base/images/ckan.ico
         example: http://okfn.org/wp-content/themes/okfn-master-wordpress-theme/images/favicon.ico
@@ -1376,12 +1396,23 @@ groups:
   - annotation: Storage Settings
     options:
       - key: ckan.uploads_enabled
-        validators: ignore_missing boolean_validator
+        type: bool
+        default: true
         example: false
         description: |
-          Defines file uploads are enabled or not.
+          This enables the upload of files for resources, group and user
+          images, and site logos. If set to false, all these uploads are
+          disabled, regardless of the storage configuration.
 
-          If enabled also set :ref:`ckan.storage_path` if you want to use internal storage.
+          This does not affect file API
+          uploads(:py:func:`~ckan.logic.action.file.file_create`), which are
+          still allowed when this setting is false, as long as a valid storage
+          is configured.
+
+          If you want to disable all uploads, both UI and API-based, set this
+          option to false and do not configure any storage (i.e. remove all
+          options that start with `ckan.files.storage.`) or only configure
+          storages that do not have CREATE capability.
 
       - key: ckan.storage_path
         placeholder: /var/lib/ckan/default
@@ -1389,19 +1420,127 @@ groups:
         description: |
           This defines the location of where CKAN will store all uploaded data.
 
-          If set to some directory, also set :ref:`ckan.uploads_enabled` to true to enable uploads in the UI.
+          .. note:: This option is ignored when using
+              :ref:`storages<using-configured-storages>` and will be removed in
+              future.
 
       - key: ckan.max_resource_size
         type: int
         default: 10
         example: 100
-        description: The maximum in megabytes a resources upload can be.
+        description: |
+          The maximum in megabytes a resources upload can be. Has no effect
+          when using explicit configuration for the resources storage.
 
       - key: ckan.max_image_size
         type: int
         default: 2
         example: 10
-        description: The maximum in megabytes an image upload can be.
+        description: |
+          The maximum in megabytes an image upload can be. Has no effect when
+          when using explicit configuration for the groups and users storages.
+
+      - key: ckan.files.inline_content_types
+        example: application/pdf image video
+        type: list
+        description: |
+            MIMEtypes that can be served without
+            ``content-disposition:attachment`` header.
+
+      - key: ckan.files.default_storages.default
+        default: default
+        description: |
+          Default storage used for uploads when no explicit storage specified.
+
+      - key: ckan.files.default_storages.admin
+        default: admins
+        description: |
+          Name of the storage for uploads from AdminUI, such as site logo. The
+          storage must support LINK_PERMANENT capability.
+
+      - key: ckan.files.default_storages.user
+        default: users
+        description: |
+          Name of the storage for public user uploads, such as user avatar. The
+          storage must support LINK_PERMANENT capability.
+
+      - key: ckan.files.default_storages.group
+        default: groups
+        description: |
+          Name of the storage for public group uploads, such as group
+          image. The storage must support LINK_PERMANENT capability.
+
+      - key: ckan.files.default_storages.resource
+        default: resources
+        description: |
+          Name of the storage for resource uploads. The storage must support
+          STREAM and CREATE capabilities.
+
+      - key: ckan.files.owner.cascade_access
+        type: list
+        validators: default({}) cascade_storage_access
+        default:
+            - package
+            - resource
+            - group
+            - organization
+        example: "package resource:resources group user:avatar"
+        description: |
+          List of owner types that grant access on owned file to anyone who has
+          access to the owner of file. For example, if this option has value
+          ``resource package``, anyone who passes ``resource_show`` auth, can
+          see all files owned by the resource; anyone who passes
+          ``package_show``, can see all files owned by the package; anyone who
+          passes ``package_update``/``resource_update`` can modify files owned
+          by the package/resource; anyone who passes
+          ``package_delete``/``resource_delete`` can delete files owned by the
+          package/resource.
+
+          The type of owner by itself grants corresponding permission to all
+          files uploaded into any storage. To allow operation only for specific
+          storage(e.g, enable cascade for ``public`` storage, but do not enable
+          it for any other storage), add a colon followed by the storage name
+          to the owner type. ``package:public resource group:images`` enables
+          cascade access for any file owned by a resource, files uploaded to
+          ``public`` storage owned by a package and files uploaded to the
+          storage ``images`` owned by a group.
+
+          .. note:: Using ``user`` without specific storage will cause a
+            configuration exception during startup because it is too broad and
+            may lead to unintentional data leaks. Files may be temporarily
+            owned by user during resource creation and cascade access rules
+            with global ``user`` exposes such temporary files to anyone who can
+            read user's profile. It's still allowed to grant cascade access to
+            user's files using specific storage. For example, ``user:avatars``
+            or ``user:public_files``.
+
+      - key: ckan.files.owner.transfer_as_update
+        type: bool
+        default: true
+        description: |
+            Use ``<OWNER_TYPE>_update`` auth function to check access for
+            ownership transfer. When this flag is disabled
+            ``<OWNER_TYPE>_file_transfer`` auth function is used.
+
+      - key: ckan.files.owner.scan_as_update
+        type: bool
+        default: true
+        description: |
+            Use ``<OWNER_TYPE>_update`` auth function to check access when
+            listing all files of the owner. When this flag is disabled
+            ``<OWNER_TYPE>_file_scan`` auth function is used.
+
+      - key: ckan.files.authenticated_uploads.allow
+        type: bool
+        description: |
+            Any authenticated user can upload files.
+
+      - key: ckan.files.authenticated_uploads.storages
+        type: list
+        description: |
+            Names of storages that can by used by any authenticated user when
+            authenticated uploads are enabled.
+
 
   - annotation: Uploader Settings
     options:
@@ -1409,36 +1548,59 @@ groups:
         type: list
         default: image
         example: image text
-        description: File types allowed to upload as user's avatar. If empty and :ref:`ckan.upload.user.mimetypes`
-          is also empty, no uploads are allowed. To allow any kind of file upload, use the ``*`` string in both
-          options (this is dangerous and **not** recommended). Note also that ``text/svg`` can contain embedded
-          javascript code so it only should be used in trusted environments.
+        description: |
+
+          File types allowed to upload as user's avatar. If empty and
+          :ref:`ckan.upload.user.mimetypes` is also empty, no uploads are
+          allowed. To allow any kind of file upload, use the ``*`` string in
+          both options (this is dangerous and **not** recommended). Note also
+          that ``text/svg`` can contain embedded javascript code so it only
+          should be used in trusted environments.
+
+          Has no effect when when using explicit configuration for the users storage.
 
       - key: ckan.upload.user.mimetypes
         type: list
         default: image/png image/gif image/jpeg
         example: image/png
-        description: File MIMETypes allowed to upload as user's avatar. If empty and :ref:`ckan.upload.user.types`
-          is also empty, no uploads are allowed. To allow any kind of file upload, use the ``*`` string in both
-          options (this is dangerous and **not** recommended).
+        description: |
+
+          File MIMETypes allowed to upload as user's avatar. If empty and
+          :ref:`ckan.upload.user.types` is also empty, no uploads are
+          allowed. To allow any kind of file upload, use the ``*`` string in
+          both options (this is dangerous and **not** recommended).
+
+          Has no effect when when using explicit configuration for the users storage.
+
 
       - key: ckan.upload.group.types
         type: list
         default: image
         example: image text
-        description: File types allowed to upload as group or organization image. If empty
-          and :ref:`ckan.upload.group.mimetypes` is also empty, no uploads are allowed. To allow any kind of
-          file upload, use the ``*`` string in both options (this is dangerous and **not** recommended).
+        description: |
+
+          File types allowed to upload as group or organization image. If empty
+          and :ref:`ckan.upload.group.mimetypes` is also empty, no uploads are
+          allowed. To allow any kind of file upload, use the ``*`` string in
+          both options (this is dangerous and **not** recommended).
+
+          Has no effect when when using explicit configuration for the groups storage.
 
       - key: ckan.upload.group.mimetypes
         type: list
         default: image/png image/gif image/jpeg
         example: image/png
-        description: File MIMEtypes allowed to upload as group or organization image. If empty
-          and :ref:`ckan.upload.group.types` is also empty, no uploads are allowed. To allow any kind of
-          file upload, use the ``*`` string in both options (this is dangerous and **not** recommended).
-          Note also that ``text/svg`` can contain embedded javascript code so it only should be used in
-          trusted environments.
+        description: |
+
+          File MIMEtypes allowed to upload as group or organization image. If
+          empty and :ref:`ckan.upload.group.types` is also empty, no uploads
+          are allowed. To allow any kind of file upload, use the ``*`` string
+          in both options (this is dangerous and **not** recommended).  Note
+          also that ``text/svg`` can contain embedded javascript code so it
+          only should be used in trusted environments.
+
+          Has no effect when when using explicit configuration for the groups storage.
+
 
   - annotation: Webassets Settings
     options:
@@ -1459,10 +1621,19 @@ groups:
         type: bool
         example: true
         description: |
-          When serving static files, if this setting is ``True``, the applicatin will set the ``X-Sendfile`` header instead of
+          When serving static files, if this setting is ``True``, the application will set the ``X-Sendfile`` header instead of
           serving the files directly with Flask. This will increase performance when serving the assets, but it
           requires that the web server (eg Nginx) supports the ``X-Sendfile`` header. See :ref:`x-sendfile` for more information.
 
+      - key: ckan.webassets.debug
+        type: bool
+        default: false
+        example: true
+        description: |
+          When this setting is ``True``, webassets will not combine and minify
+          the assets, and will instead serve them as separate files. This may
+          be useful for debugging purposes, but it is not recommended for
+          production environments.
 
   - annotation: User Settings
     options:
@@ -1592,7 +1763,7 @@ groups:
           offered, which is by default English (alter that with
           `ckan.locales_offered` and `ckan.locales_filtered_out`.
 
-          .. note: In versions of CKAN before 1.5, the settings used for this
+          .. note:: In versions of CKAN before 1.5, the settings used for this
             was variously `lang` or `ckan.locale`, which have now been
             deprecated in favour of `ckan.locale_default`.
 
@@ -1773,6 +1944,22 @@ groups:
         type: bool
         example: "true"
         description: Whether or not to use STARTTLS when connecting to the SMTP server.
+
+      - key: smtp.starttls_verify
+        type: bool
+        default: true
+        example: "true"
+        description: Whether or not to validate the SMTP server TLS certificate.
+
+      - key: smtp.starttls_ca_bundle
+        validators: ignore_empty
+        example: /path/to/ca-bundle.crt
+        description: |
+          The CA bundle path to use for TLS certificate validation. If not given
+          the system’s default CA certificates will be used. The value can be either a
+          a file of concatenated CA certificates or a directory containing several CA
+          certificates as described in the
+          `Python documentation <https://docs.python.org/3/library/ssl.html#ssl.create_default_context>`_.
 
       - key: smtp.user
         example: username@example.com

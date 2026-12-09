@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from typing import Any
-from ckan.types import Schema
+from ckan.types import (
+    Context, FlattenDataDict, FlattenErrorDict, FlattenKey, Schema
+)
 from ckan.common import CKANConfig
 from datetime import datetime, timedelta
 
@@ -14,6 +16,28 @@ from ckan.config.declaration import Declaration, Key
 
 def default_token_lifetime() -> int:
     return p.toolkit.config.get(u"expire_api_token.default_lifetime")
+
+
+def expiration_date(seconds: int) -> datetime:
+    return datetime.utcnow() + timedelta(seconds=seconds)
+
+
+def expiration_fits_in_a_date(key: FlattenKey, data: FlattenDataDict,
+                              errors: FlattenErrorDict,
+                              context: Context) -> None:
+    """Ensures that the expiration date of the token can be computed.
+    """
+    expires_in = data.get(("expires_in",))
+    unit = data.get(("unit",))
+    if not isinstance(expires_in, int) or not isinstance(unit, int):
+        # Already reported by the validators of each field
+        return
+    try:
+        expiration_date(expires_in * unit)
+    except OverflowError:
+        errors[("expires_in",)].append(
+            p.toolkit._("The expiration date is too far in the future")
+        )
 
 
 class ExpireApiTokenPlugin(p.SingletonPlugin):
@@ -45,6 +69,9 @@ class ExpireApiTokenPlugin(p.SingletonPlugin):
             p.toolkit.get_validator(u"not_empty"),
             p.toolkit.get_validator(u"is_positive_integer"),
         ]
+        after = schema.setdefault("__after", [])
+        assert isinstance(after, list)
+        after.append(expiration_fits_in_a_date)
         return schema
 
     def postprocess_api_token(self, data: dict[str, Any],
@@ -52,7 +79,7 @@ class ExpireApiTokenPlugin(p.SingletonPlugin):
         seconds = data_dict.get(u"expires_in", 0) * data_dict.get(u"unit", 0)
         if not seconds:
             seconds = default_token_lifetime()
-        expire_at = datetime.utcnow() + timedelta(seconds=seconds)
+        expire_at = expiration_date(seconds)
         data[u"exp"] = api_token.into_seconds(
             expire_at
         )

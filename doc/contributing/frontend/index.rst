@@ -25,7 +25,7 @@ Instructions for installing |nodejs| can be found on the |nodejs| `website
 On Ubuntu, run the following to install |nodejs| official repository and the node
 package::
 
-    curl -sL https://deb.nodesource.com/setup_18.x | sudo -E bash -
+    curl -sL https://deb.nodesource.com/setup_24.x | sudo -E bash -
     sudo apt-get install -y nodejs
 
 .. note:: If you use the package on the default Ubuntu repositories (eg ``sudo apt-get install nodejs``),
@@ -141,7 +141,7 @@ groups. The main two are:
 
 main.scss:
     This contains *all* the styles for the website including
-    dependancies and local styles. The only files that are excluded here
+    dependencies and local styles. The only files that are excluded here
     are those that are conditionally loaded such as IE only CSS and large
     external apps (like some preview plugins) that only appear on a single
     page.
@@ -278,7 +278,7 @@ See :ref:`javascript_i18n`.
 Life cycle
 ==========
 
-CKAN modules are intialised on dom ready. The ``ckan.module.initialize()``
+CKAN modules are initialised on dom ready. The ``ckan.module.initialize()``
 will look for all elements on the page with a ``data-module`` attribute and
 attempt to create an instance.
 

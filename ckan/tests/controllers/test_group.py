@@ -133,7 +133,6 @@ class TestGroupControllerNew(object):
         assert form.select_one('[name=description]').text == "description"
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestGroupControllerEdit(object):
     def test_not_logged_in(self, app):
         app.get(url=url_for("group.new"), status=403)
@@ -200,7 +199,6 @@ class TestGroupControllerEdit(object):
         assert all([part.text for part in breadcrumbs])
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestGroupRead(object):
     def test_group_read(self, app):
         group = factories.Group()
@@ -246,7 +244,6 @@ class TestGroupRead(object):
         assert extras == {'ext_a': ['1', '2'], 'ext_b': '3'}
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestGroupDelete(object):
 
     def test_owner_delete(self, app, user):
@@ -306,7 +303,6 @@ class TestGroupDelete(object):
         assert group["state"] == "active"
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestGroupMembership(object):
     def _create_group(self, owner_username, users=None):
         """Create a group with the owner defined by owner_username and
@@ -413,7 +409,7 @@ class TestGroupMembership(object):
         )
 
         page = BeautifulSoup(response.body)
-        assert page.select_one('.page-heading').text.strip() == 'Edit Member'
+        assert page.select_one('h1').text.strip() == 'Edit Member'
         role_option = page.select_one('#role [selected]')
         assert role_option and role_option.get('value') == 'admin'
         assert page.select_one('#username').get('value') == member['name']
@@ -526,7 +522,6 @@ class TestGroupMembership(object):
             )
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestGroupFollow:
     def test_group_follow_and_unfollow(self, app, user):
         headers = {"Authorization": user["token"]}
@@ -551,6 +546,25 @@ class TestGroupFollow:
           <dt>Followers</dt>
           <dd><span>1</span></dd>
         ''' in response
+
+    @pytest.mark.ckan_config("ckan.auth.public_user_details", False)
+    def test_group_follow_without_public_user_details(self, app, user):
+        headers = {"Authorization": user["token"]}
+        group = factories.Group()
+
+        follow_url = url_for("group.follow", id=group["id"])
+        response = app.post(follow_url, headers=headers)
+
+        assert '<a class="btn btn-danger"' in response
+        assert 'hx-target="#group-info"' in response
+        assert 'fa-circle-minus"></i> Unfollow' in response
+
+        unfollow_url = url_for("group.unfollow", id=group["id"])
+        response = app.post(unfollow_url, headers=headers)
+
+        assert '<a class="btn btn-success"' in response
+        assert 'hx-target="#group-info"' in response
+        assert 'fa-circle-plus"></i> Follow' in response
 
     def test_group_follow_not_exist(self, app, user):
         """Pass an id for a group that doesn't exist"""
@@ -627,15 +641,10 @@ class TestGroupSearch(object):
         factories.Group(title="Grp Three")
         index_response = app.get(url_for("group.index"))
         index_response_html = BeautifulSoup(index_response.body)
-        grp_names = index_response_html.select(
-            "ul.media-grid " "li.media-item " "h2.media-heading"
-        )
+        grp_names = index_response_html.select('h3')
         grp_names = [n.string for n in grp_names]
 
-        assert len(grp_names) == 3
-        assert "AGrp One" in grp_names
-        assert "AGrp Two" in grp_names
-        assert "Grp Three" in grp_names
+        assert set(grp_names) == {"AGrp One", "AGrp Two", "Grp Three"}
 
     def test_group_search_results(self, app):
         """Searching via group search form returns list of expected groups."""
@@ -647,15 +656,10 @@ class TestGroupSearch(object):
             url_for("group.index"), query_string={"q": "AGrp"}
         )
         search_response_html = BeautifulSoup(search_response.body)
-        grp_names = search_response_html.select(
-            "ul.media-grid " "li.media-item " "h2.media-heading"
-        )
+        grp_names = search_response_html.select('h3')
         grp_names = [n.string for n in grp_names]
 
-        assert len(grp_names) == 2
-        assert "AGrp One" in grp_names
-        assert "AGrp Two" in grp_names
-        assert "Grp Three" not in grp_names
+        assert set(grp_names) == {"AGrp One", "AGrp Two"}
 
     def test_group_search_no_results(self, app):
         """Searching with a term that doesn't apply returns no results."""

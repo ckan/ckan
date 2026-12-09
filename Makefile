@@ -32,7 +32,7 @@ translation-push: ## send compiled translations to Transifex
 	tx push --source --translations --force
 
 translation-compile: ## update .mo file by compiling .po files
-	python setup.py compile_catalog
+	python setup.py compile_catalog --use-fuzzy
 
 documentation-build:  ## compile the documentation
 	rm -rf build/sphinx
@@ -49,7 +49,7 @@ changelog-build: ## compile changelog and remove changelog fragments that are no
 ###############################################################################
 
 # vendors mentioned here will be copied via global `vendor-copy` task
-vendor_names = jquery bootstrap moment fa jquery-fileupload qs dompurify popover hljs htmx
+vendor_names = jquery bootstrap moment fa qs dompurify popover hljs htmx
 # common folder for all vendor libraries
 vendor_dir = ckan/public/base/vendor
 
@@ -73,9 +73,6 @@ vendor-copy-moment:
 vendor-copy-fa:
 	cp node_modules/@fortawesome/fontawesome-free/css/all.min.css $(vendor_dir)/fontawesome-free/css/all.css
 	cp node_modules/@fortawesome/fontawesome-free/webfonts/* $(vendor_dir)/fontawesome-free/webfonts/
-
-vendor-copy-jquery-fileupload:
-	cp node_modules/blueimp-file-upload/js/*.js $(vendor_dir)/jquery-fileupload/
 
 vendor-copy-qs:
 	cp node_modules/qs/dist/qs.js $(vendor_dir)/
