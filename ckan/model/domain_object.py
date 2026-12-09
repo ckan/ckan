@@ -11,7 +11,6 @@ from .base import (
     TextSearchMixin,
     DictMixin,
     NameMixin,
-    DebugMixin,
 )
 
 T = TypeVar("T")
@@ -37,9 +36,7 @@ class Enum(set[T]):
 DomainObjectOperation = Enum("new", "changed", "deleted")
 
 
-class DomainObject(
-    ActiveRecordMixin, DictMixin, NameMixin, TextSearchMixin, DebugMixin
-):
+class DomainObject(ActiveRecordMixin, DictMixin, NameMixin, TextSearchMixin):
     @classmethod
     def count(cls) -> int:
         return cls.Session.query(cls).count()

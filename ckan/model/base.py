@@ -8,6 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy import orm
 from typing_extensions import Self, override
 
+from ckan.lib.maintain import deprecated
 from .meta import registry, Session
 
 
@@ -28,8 +29,9 @@ class SessionMixin:
     Session = Session
 
 
+@deprecated("Use `__repr__` provided by dataclass models.", since="2.13.0")
 class DebugMixin:
-    """Defines __repr__ method that shows all the model's columns.
+    """DEPRECATED. Defines __repr__ method that shows all the model's columns.
 
     Example:
         class MyModel(DebugMixin, Base):
