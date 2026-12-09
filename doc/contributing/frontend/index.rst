@@ -47,19 +47,6 @@ Dependencies can then be installed via the node package manager (npm).
 
   npm ci
 
-.. note:: If Gulp is missing, you'll see the following output::
-
-       $ npm ci
-
-       > ckan@1.0.0 postinstall
-       > gulp updateVendorLibs
-
-       sh: line 1: gulp: command not found
-       ...
-
-   Install Gulp using `official documentation <https://gulpjs.com/>`_ and run
-   ``npm ci`` again.
-
 .. note:: Prefer using ``npm ci`` instead of ``npm install``. The former
           command always installs exact versions of dependencies from the
           `package-lock.json`, produces predictable state of application and
@@ -366,33 +353,6 @@ be attached)::
       });
     });
 
-Templates can also be loaded using the ``.loadFixture()`` method that is
-available in all test contexts. Tests can be made asynchronous by using promises
-(Cypress returns a promise in almost all functions)::
-
-    describe('ckan.module.MyModule()', function () {
-
-      before(function (done) {
-        cy.visit('/');
-
-        // Add a fixture element to page
-        cy.window().then(win => {
-            win.jQuery('<div id="fixture">').appendTo(win.document.body)
-        })
-
-        // Load the template once.
-        cy.loadFixture('my-template.html').then((template) => {
-            cy.wrap(template).as('template');
-        });
-      });
-
-      beforeEach(function () {
-        // Assign the template to the module each time.
-        cy.window().then(win => {
-            win.jQuery('#fixture').html(this.template).children();
-        });
-      });
-
 
 -----------------------
 Update vendor libraries
@@ -428,12 +388,8 @@ changed yet. It must be updated using one of the following options:
 Gulp
 ----
 
-`Gulp <https://gulpjs.com/>`_ is used for:
-
-* Compiling SCSS into CSS: ``npm run watch`` (``watch`` task) and ``npm run
-  build`` (``build`` task)
-* Copying vendor libraries into publicly available folders: ``npm run
-  postinstall`` (``updateVendorLibs`` task)
+`Gulp <https://gulpjs.com/>`_ is used for compiling SCSS into CSS: ``npm run
+watch`` (``watch`` task) and ``npm run build`` (``build`` task)
 
 New tasks can be added to ``gulpfile.js`` in the project root. Check `gulp
 documentation <https://gulpjs.com/docs/en/getting-started/creating-tasks>`_ for
