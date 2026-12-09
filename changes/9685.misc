@@ -1,0 +1,18 @@
+Dataset relationships have been extracted from CKAN core into the optional
+``relationships`` core extension. To continue using dataset relationships, add
+``relationships`` to ``ckan.plugins`` and run ``ckan db upgrade``. When the
+plugin is disabled, ``package_relationship_*`` actions are not registered and
+``relationships_as_subject`` / ``relationships_as_object`` are omitted from
+dataset dictionaries.
+
+``ckan.model.PackageRelationship`` and related ``Package`` helper methods
+(``add_relationship``, ``get_relationships``, ``get_relationships_with``,
+``get_relationships_printable``) have been moved to
+``ckanext.relationships.model.PackageRelationship``. Within the extension,
+relationships are now managed exclusively via the ``package_relationship_*``
+actions (passing ``relationships_as_subject`` / ``relationships_as_object`` to
+``package_create`` or ``package_update`` is no longer supported),
+``package_relationship_create`` rejects duplicate and self-relationships,
+``package_relationship_delete`` hard-deletes records, all relationship actions
+validate relationship types and reindex affected datasets, and legacy API v2
+formatting has been removed.
