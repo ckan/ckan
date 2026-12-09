@@ -7,7 +7,6 @@ import socket
 from copy import deepcopy
 from typing import Any, cast
 
-import six
 from sqlalchemy import and_ as _and_
 from sqlalchemy import or_ as _or_
 from sqlalchemy.sql import select as _select
@@ -172,11 +171,9 @@ def package_create(context: Context, data_dict: DataDict) -> ActionResult.Packag
 
     plugin_data = data.get("plugin_data", False)
     include_plugin_data = False
-    if user:
-        user_obj = model.User.by_name(six.ensure_text(user))
-        if user_obj:
-            data["creator_user_id"] = user_obj.id
-            include_plugin_data = user_obj.sysadmin and plugin_data
+    if user_obj := model.User.by_name(user):
+        data["creator_user_id"] = user_obj.id
+        include_plugin_data = user_obj.sysadmin and plugin_data
 
     pkg, _change = model_save.package_dict_save(data, context, include_plugin_data)
 

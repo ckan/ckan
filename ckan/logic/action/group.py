@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 from typing import Any, Container, Optional, Union, cast
 
-import six
 import sqlalchemy as sa
 
 from ckan import authz, logic, model, plugins
@@ -80,7 +79,7 @@ def _group_or_org_create(
     for item in plugins.PluginImplementations(plugin_type):
         item.create(group)
 
-    user_obj = model.User.by_name(six.ensure_text(user))
+    user_obj = model.User.by_name(user)
     assert user_obj
 
     upload.upload(uploader.get_max_image_size())
