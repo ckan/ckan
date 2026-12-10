@@ -1,7 +1,4 @@
-# encoding: utf-8
-
 import logging
-from typing import Optional
 
 log = logging.getLogger(__name__)
 
@@ -14,7 +11,7 @@ class State(object):
 
 class StatefulObjectMixin(object):
     __stateful__ = True
-    state: Optional[str] = None
+    state: str | None = None
 
     def delete(self) -> None:
         log.debug('Running delete on %s', self)

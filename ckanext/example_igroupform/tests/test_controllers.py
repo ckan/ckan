@@ -257,7 +257,7 @@ class TestGroupBlueprintPreparations(object):
 
 @pytest.mark.ckan_config("ckan.plugins", u"example_igroupform")
 @pytest.mark.usefixtures(
-    "with_plugins", "clean_db"
+    "with_plugins", "clean_db", "clean_index"
 )
 class TestCustomGroupBlueprint(object):
     def test_group_listing_labels(self, app):

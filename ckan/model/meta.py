@@ -1,7 +1,5 @@
-# encoding: utf-8
-
 """SQLAlchemy Metadata and Session object"""
-from typing import Any, Optional
+from typing import Any
 from sqlalchemy import MetaData, event
 import sqlalchemy.orm as orm
 from sqlalchemy.engine import Engine
@@ -12,7 +10,7 @@ from ckan.types import AlchemySession
 __all__ = ['Session']
 
 # SQLAlchemy database engine. Updated by model.init_model()
-engine: Optional[Engine] = None
+engine: Engine | None = None
 
 
 Session: AlchemySession = orm.scoped_session(orm.sessionmaker(
@@ -88,7 +86,7 @@ def ckan_after_rollback(session: Any):
         del session._object_cache
 
 
-mapper = orm.mapper  # type: ignore
+mapper = orm.mapper  # pyright: ignore[reportPrivateImportUsage]
 
 metadata = MetaData()
 registry = orm.registry(metadata=metadata)

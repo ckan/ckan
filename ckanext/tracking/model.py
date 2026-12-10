@@ -1,4 +1,3 @@
-# encoding: utf-8
 """ Tracking models
 
 Tracking functionality used to be implemented in core CKAN and it was
@@ -16,48 +15,49 @@ ckan/migrations/versions/057_660a5aae527e_tracking.py
 from __future__ import annotations
 
 import datetime
-
-from sqlalchemy import types, Column, text, Index, Table
+import sqlalchemy as sa
+from typing import Any
+from sqlalchemy import types, text, Index
+from sqlalchemy.orm import Mapped, mapped_column
 
 import ckan.model.meta as meta
 import ckan.model.domain_object as domain_object
-import ckan.model.types as _types
-from ckan.model.base import BaseModel
+
 
 __all__ = ['TrackingSummary', 'TrackingRaw']
 
 
-class TrackingRaw(domain_object.DomainObject, BaseModel):
+@meta.registry.mapped_as_dataclass(eq=False)
+class TrackingRaw(domain_object.DomainObject):
+    __tablename__ = "tracking_raw"
 
-    __table__ = Table(
-        "tracking_raw",
-        BaseModel.metadata,
-        Column("user_key", types.Unicode(100), nullable=False, primary_key=True),
-        Column("url", types.UnicodeText, nullable=False, primary_key=True),
-        Column("tracking_type", types.Unicode(10), nullable=False),
-        Column(
-            "access_timestamp",
-            types.DateTime,
-            primary_key=True,
-            default=datetime.datetime.now
-        ),
+    __table_args__ = (
+        Index('tracking_raw_access_timestamp', 'access_timestamp'),
+        Index('tracking_raw_user_key', 'user_key'),
+        Index('tracking_raw_url', 'url'),
     )
 
-    def __init__(self, user_key: str,
-                 url: str,
-                 tracking_type: str) -> None:
-        self.user_key = user_key
-        self.url = url
-        self.tracking_type = tracking_type
+    user_key: Mapped[str] = mapped_column(
+        types.Unicode(100), nullable=False, primary_key=True
+    )
+    url: Mapped[str] = mapped_column(
+        types.UnicodeText, nullable=False, primary_key=True
+    )
+    tracking_type: Mapped[str] = mapped_column(types.Unicode(10), nullable=False)
+    access_timestamp: Mapped[datetime.datetime] = mapped_column(
+        primary_key=True,
+        default_factory=datetime.datetime.now
+    )
+
 
     @classmethod
-    def get(cls, **kw: _types.Any) -> TrackingRaw | None:
+    def get(cls, **kw: Any) -> TrackingRaw | None:
         """Get tracking raw entry."""
         query = meta.Session.query(cls).autoflush(False)
         return query.filter_by(**kw).first()
 
     @classmethod
-    def create(cls, **kw: _types.Any) -> TrackingRaw:
+    def create(cls, **kw: Any) -> TrackingRaw:
         """Create a new tracking raw entry."""
         obj = cls(**kw)
         meta.Session.add(obj)
@@ -65,56 +65,54 @@ class TrackingRaw(domain_object.DomainObject, BaseModel):
         return obj
 
 
-Index('tracking_raw_user_key', TrackingRaw.user_key)
-Index('tracking_raw_url', TrackingRaw.url)
-Index('tracking_raw_access_timestamp', 'access_timestamp')
+@meta.registry.mapped_as_dataclass(eq=False)
+class TrackingSummary(domain_object.DomainObject):
+    __tablename__ = "tracking_summary"
+    __table_args__ = (
+        Index('tracking_summary_url', 'url'),
+        Index('tracking_summary_package_id', "package_id"),
+        Index('tracking_summary_date', 'tracking_date'),
+        Index(
+            'tracking_summary_package_id_date',
+            'package_id',
+            sa.column('tracking_date').desc(),
+        )
 
-
-class TrackingSummary(domain_object.DomainObject, BaseModel):
-
-    __table__ = Table(
-        "tracking_summary",
-        BaseModel.metadata,
-        Column("url", types.UnicodeText, nullable=False, primary_key=True),
-        Column("package_id", types.UnicodeText),
-        Column("tracking_type", types.Unicode(10), nullable=False),
-        Column("count", types.Integer, nullable=False),
-        Column("running_total", types.Integer, nullable=False, server_default="0"),
-        Column("recent_views", types.Integer, nullable=False, server_default="0"),
-        Column("tracking_date", types.Date)
     )
 
-    def __init__(self,
-                 url: str,
-                 package_id: str | None,
-                 tracking_type: str | None,
-                 count: int,
-                 running_total: int,
-                 recent_views: int,
-                 tracking_date: datetime.date) -> None:
-        self.url = url
-        self.package_id = package_id
-        self.tracking_type = tracking_type
-        self.count = count  # type: ignore
-        self.running_total = running_total
-        self.recent_views = recent_views
-        self.tracking_date = tracking_date
+    url: Mapped[str] = mapped_column(
+        types.UnicodeText, nullable=False, primary_key=True
+    )
+    package_id: Mapped[str | None] = mapped_column(types.UnicodeText)
+    tracking_type: Mapped[str] = mapped_column(types.Unicode(10), nullable=False)
+    count: Mapped[int] = mapped_column(types.Integer, nullable=False)
+    running_total: Mapped[int] = mapped_column(
+        types.Integer, nullable=False, server_default="0"
+    )
+    recent_views: Mapped[int] = mapped_column(
+        types.Integer, nullable=False, server_default="0"
+    )
+    tracking_date: Mapped[datetime.date] = mapped_column(
+        types.Date,
+        nullable=True,
+        default_factory=datetime.date.today
+    )
 
     @classmethod
-    def get(cls, **kw: _types.Any) -> TrackingSummary | None:
+    def get(cls, **kw: Any) -> TrackingSummary | None:
         obj = meta.Session.query(cls).autoflush(False)
         return obj.filter_by(**kw).first()
 
     @classmethod
-    def create(cls, **kwargs: _types.Any) -> TrackingSummary:
+    def create(cls, **kwargs: Any) -> TrackingSummary:
         obj = cls(**kwargs)
         meta.Session.add(obj)
         meta.Session.commit()
         return obj
 
     @classmethod
-    def update(cls, filters: dict[str, _types.Any],
-               **kwargs: _types.Any) -> TrackingSummary | None:
+    def update(cls, filters: dict[str, Any],
+               **kwargs: Any) -> TrackingSummary | None:
         obj = meta.Session.query(cls).filter_by(**filters).first()
         if obj:
             for key, value in kwargs.items():
@@ -142,13 +140,3 @@ class TrackingSummary(domain_object.DomainObject, BaseModel):
             return {'total': data.running_total, 'recent': data.recent_views}
 
         return {'total': 0, 'recent': 0}
-
-
-Index('tracking_summary_url', TrackingSummary.url)
-Index('tracking_summary_package_id', TrackingSummary.package_id)
-Index('tracking_summary_date', 'tracking_date')
-Index(
-    'tracking_summary_package_id_date',
-    TrackingSummary.package_id,
-    TrackingSummary.tracking_date.desc(),
-)
