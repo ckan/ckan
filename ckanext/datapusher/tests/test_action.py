@@ -27,11 +27,10 @@ def _pending_task(resource_id):
 
 
 @pytest.fixture()
-def with_datapusher_token(non_clean_db, ckan_config, monkeypatch):
+def with_datapusher_token(ckan_config, monkeypatch):
     """Set mandatory datapusher option.
 
-    It must be applied before `datapusher` plugin is loaded via `with_plugins`,
-    but after DB initialization via `non_clean_db`.
+    It must be applied before `datapusher` plugin is loaded via `with_plugins`.
 
     """
     monkeypatch.setitem(
@@ -42,7 +41,7 @@ def with_datapusher_token(non_clean_db, ckan_config, monkeypatch):
 
 
 @pytest.mark.ckan_config("ckan.plugins", "datapusher datastore")
-@pytest.mark.usefixtures("non_clean_db", "with_datapusher_token", "with_plugins")
+@pytest.mark.usefixtures("with_datapusher_token", "with_plugins")
 class TestSubmit:
     def test_submit(self, monkeypatch):
         """Auto-submit when creating a resource with supported format.
@@ -345,12 +344,14 @@ class TestSubmit:
 
     def test_read_timeout_marks_task_as_error(self, app, monkeypatch):
         user = factories.User()
-        resource = factories.Resource(user=user)
-        monkeypatch.setattr(
-            "requests.post",
-            mock.Mock(side_effect=requests.exceptions.ReadTimeout(
-                "timed out")),
+        post = mock.Mock(
+            side_effect=requests.exceptions.ReadTimeout("timed out")
         )
+        monkeypatch.setattr("requests.post", post)
+        resource = factories.Resource(
+            user=user, url="http://example.com/file.txt", format="TXT"
+        )
+        post.assert_not_called()
 
         with app.flask_app.test_request_context():
             with pytest.raises(logic.ValidationError):
@@ -360,6 +361,7 @@ class TestSubmit:
                     resource_id=resource["id"],
                 )
 
+        post.assert_called_once()
         task = helpers.call_action(
             "task_status_show",
             {},
@@ -371,6 +373,7 @@ class TestSubmit:
         assert json.loads(task["error"])["message"] == (
             "DataPusher request timed out."
         )
+        assert json.loads(task["error"])["details"] == "timed out"
 
     def test_task_status_changes(self, create_with_upload):
         """While updating task status, datapusher commits changes to database.

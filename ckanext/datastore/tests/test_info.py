@@ -13,6 +13,13 @@ def test_info_success():
     data = {
         "resource_id": resource["id"],
         "force": True,
+        "fields": [
+            {"id": "from", "type": "text", "info": {
+                "label": "Origin", "notes": "Country of origin",
+            }},
+            {"id": "to", "type": "text"},
+            {"id": "num", "type": "integer"},
+        ],
         "records": [
             {"from": "Brazil", "to": "Brazil", "num": 2},
             {"from": "Brazil", "to": "Italy", "num": 22},
@@ -39,6 +46,9 @@ def test_info_success():
     assert len(info["fields"]) == 3, info["fields"]
     assert info["fields"][0]["id"] == "from"
     assert info["fields"][0]["type"] == "text"
+    assert info["fields"][0]["info"] == {
+        "label": "Origin", "notes": "Country of origin",
+    }
     assert info["fields"][0]["schema"]["native_type"] == "text"
     assert not info["fields"][0]["schema"]["is_index"]
     assert info["fields"][2]["id"] == "num"

@@ -2,11 +2,10 @@
 
 import pytest
 
-import ckan.logic as logic
 import ckan.logic.auth as logic_auth
 import ckan.model as core_model
-import ckan.tests.helpers as helpers
-import ckan.tests.factories as factories
+from ckan import logic
+from ckan.tests import factories, helpers
 
 
 def _get_function(obj_type):
@@ -63,7 +62,6 @@ def test_get_group_object_id_none():
     _get_object_id_none("group")
 
 
-@pytest.mark.usefixtures("non_clean_db")
 class TestInit(object):
     def test_get_package_object_with_id(self):
 
