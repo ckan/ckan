@@ -6,7 +6,7 @@ plugin is disabled, ``package_relationship_*`` actions are not registered and
 dataset dictionaries.
 
 ``ckan.model.PackageRelationship`` and related ``Package`` helper methods
-(``add_relationship``, ``get_relationships``, ``get_relationships_with``,
+(``add_relationship``, ``get_relationships``,
 ``get_relationships_printable``) have been moved to
 ``ckanext.relationships.model.PackageRelationship``. Within the extension,
 relationships are now managed exclusively via the ``package_relationship_*``
