@@ -328,6 +328,11 @@ def datastore_upsert(context: Context, data_dict: dict[str, Any]):
     :param include_records: return the full values of inserted records
                             (optional, default: False)
     :type include_records: bool
+    :param collect_errors: collect row errors instead of stopping at the first
+        database error. ``records`` validation errors will contain a dictionary
+        mapping zero-based row numbers to lists of error messages.
+        (optional, default: False)
+    :type collect_errors: bool
     :param method: the method to use to put the data into the datastore.
                    Possible options are: upsert, insert, update
                    (optional, default: upsert)
