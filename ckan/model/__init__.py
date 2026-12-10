@@ -240,13 +240,13 @@ class Repository():
         self.tables_created_and_initialised = False
         log.info('Database tables dropped')
 
-    def create_db(self) -> None:
+    def create_db(self, checkfirst: bool = True) -> None:
         '''Ensures tables, const data and some default config is created.
         i.e. the same as init_db APART from when running tests, when init_db
         has shortcuts.
         '''
         with ensure_engine().begin() as conn:
-            self.metadata.create_all(conn)
+            self.metadata.create_all(conn, checkfirst=checkfirst)
 
         log.info('Database tables created')
 

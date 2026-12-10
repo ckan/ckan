@@ -123,6 +123,19 @@ directly in your own class::
         id = Column(String(50), primary_key=True)
         ...
 
+Load model modules when the plugin is enabled so that ``ckan db init``
+can create their tables. Keep models and migrations in sync and test both
+model-based initialization and migration-based initialization, including
+enabling the plugin on an existing database. Migration-only tables and data
+migrations are not created by ``db init``; provide explicit initialization
+for anything not represented by models.
+
+When ownership of a core table moves to a plugin, keep published core
+migration revisions in the core migration graph. The plugin owns the
+current model and subsequent migrations, but must handle both an existing
+legacy table and a database initialized without that plugin. Do not stamp
+an existing database as a substitute for running required migrations.
+
 -------------------------------------------------------
 Implement each plugin class in a separate Python module
 -------------------------------------------------------
