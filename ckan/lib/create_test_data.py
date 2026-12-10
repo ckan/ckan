@@ -65,39 +65,6 @@ class CreateTestData(object):
         cls.user_refs.append(u'tester')
 
     @classmethod
-    def create_translations_test_data(cls):
-        import ckan.model
-        package = ckan.model.Package.get('annakarenina')
-        if not package:
-            CreateTestData.create()
-            package = ckan.model.Package.get('annakarenina')
-
-        sysadmin_user = ckan.model.User.get('testsysadmin')
-        assert package and sysadmin_user
-        # Add some new tags to the package.
-        # These tags are codes that are meant to be always translated before
-        # display, if not into the user's current language then into the
-        # fallback language.
-        package.add_tags([ckan.model.Tag('123'), ckan.model.Tag('456'),
-                ckan.model.Tag('789')])
-
-        # Add the above translations to CKAN.
-        for (lang_code, translations) in (('de', german_translations),
-                ('fr', french_translations), ('en', english_translations)):
-            for term in terms:
-                if term in translations:
-                    data_dict = {
-                            'term': term,
-                            'term_translation': translations[term],
-                            'lang_code': lang_code,
-                            }
-                    context: Context = {'user': sysadmin_user.name,}
-                    get_action('term_translation_update')(context,
-                            data_dict)
-
-        ckan.model.Session.commit()
-
-    @classmethod
     def create_vocabs_test_data(cls):
         import ckan.model
         warandpeace = ckan.model.Package.get('warandpeace')
@@ -872,47 +839,3 @@ group_hierarchy_users = [{'name': 'nhsadmin', 'password': 'pass'},
                          {'name': 'wirraladmin', 'password': 'pass'},
                          {'name': 'wirraleditor', 'password': 'pass'},
                          ]
-
-# Some test terms and translations.
-terms = ('A Novel By Tolstoy',
-    'Index of the novel',
-    'russian',
-    'tolstoy',
-    "Dave's books",
-    "Roger's books",
-    'romantic novel',
-    'book',
-    '123',
-    '456',
-    '789',
-    'plain text',
-    'Roger likes these books.',
-)
-english_translations = {
-    '123': 'jealousy',
-    '456': 'realism',
-    '789': 'hypocrisy',
-}
-german_translations = {
-    'A Novel By Tolstoy': 'Roman von Tolstoi',
-    'Index of the novel': 'Index des Romans',
-    'russian': 'Russisch',
-    'tolstoy': 'Tolstoi',
-    "Dave's books": 'Daves Bucher',
-    "Roger's books": 'Rogers Bucher',
-    'romantic novel': 'Liebesroman',
-    'book': 'Buch',
-    '456': 'Realismus',
-    '789': 'Heuchelei',
-    'plain text': 'Klartext',
-    'Roger likes these books.': 'Roger mag diese Bucher.'
-}
-french_translations = {
-    'A Novel By Tolstoy': 'A Novel par Tolstoi',
-    'Index of the novel': 'Indice du roman',
-    'russian': 'russe',
-    'romantic novel': 'roman romantique',
-    'book': 'livre',
-    '123': 'jalousie',
-    '789': 'hypocrisie',
-}

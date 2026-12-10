@@ -12,8 +12,7 @@ features by developing your own CKAN extensions.
     install CKAN, they can simply be enabled by following the setup
     instructions in each extension's documentation (some core extensions are
     already enabled by default). For example, the :doc:`datastore extension
-    </maintaining/datastore>`, :doc:`multilingual extension
-    </maintaining/multilingual>`, and :doc:`stats extension
+    </maintaining/datastore>`, and :doc:`stats extension
     </maintaining/stats>` are all core extensions, and the :doc:`data viewer
     </maintaining/data-viewer>` also uses core extensions to enable data
     previews for different file formats.

@@ -134,7 +134,6 @@ class Activity(domain_object.DomainObject, BaseModel):
             # viewing the past packages from the activity feed.
             dictized_package = ckan.logic.get_action("package_show")(
                 {
-                    # avoid ckanext-multilingual translating it
                     "for_view": False,
                     "ignore_auth": True,
                 },
