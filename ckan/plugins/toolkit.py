@@ -199,7 +199,6 @@ def add_public_directory(config_: CKANConfig, relative_path: str):
 
     """
     from ckan.lib.webassets_tools import add_public_path
-
     path = _add_served_directory(config_, relative_path, "plugin_public_paths")
     add_public_path(path, '/')
 
