@@ -15,6 +15,88 @@ from ckan.logic.action.package import package_show as core_package_show
 from ckan.tests import factories, helpers
 
 
+@pytest.mark.usefixtures("clean_db")
+def test_package_relationship_create_reindexes_subject_and_object():
+    subject = factories.Dataset()
+    object_ = factories.Dataset()
+
+    helpers.call_action(
+        "package_relationship_create",
+        subject=subject["id"],
+        object=object_["id"],
+        type="depends_on",
+    )
+
+    subject_shown = helpers.call_action("package_show", id=subject["id"])
+    object_shown = helpers.call_action("package_show", id=object_["id"])
+    assert len(subject_shown["relationships_as_subject"]) == 1
+    assert len(object_shown["relationships_as_object"]) == 1
+
+
+@pytest.mark.usefixtures("clean_db")
+@mock.patch("ckan.model.repo.commit_and_remove")
+@mock.patch("ckan.logic.index_update_package")
+def test_package_relationship_update_reindexes_subject_and_object(
+    index_update_package, _commit_and_remove
+):
+    subject = factories.Dataset()
+    object_ = factories.Dataset()
+    model.Package.get(subject["id"]).add_relationship(
+        "depends_on", model.Package.get(object_["id"])
+    )
+    model.Session.commit()
+
+    helpers.call_action(
+        "package_relationship_update",
+        subject=subject["id"],
+        object=object_["id"],
+        type="depends_on",
+        comment="updated",
+    )
+
+    assert index_update_package.call_args_list == [
+        mock.call(mock.ANY, subject["id"], defer_commit=True),
+        mock.call(mock.ANY, object_["id"]),
+    ]
+
+
+@pytest.mark.usefixtures("clean_db")
+def test_package_relationship_delete_reindexes_subject_and_object():
+    subject = factories.Dataset()
+    object_ = factories.Dataset()
+    helpers.call_action(
+        "package_relationship_create",
+        subject=subject["id"],
+        object=object_["id"],
+        type="depends_on",
+    )
+
+    assert len(
+        helpers.call_action("package_show", id=subject["id"])[
+            "relationships_as_subject"
+        ]
+    ) == 1
+    assert len(
+        helpers.call_action("package_show", id=object_["id"])[
+            "relationships_as_object"
+        ]
+    ) == 1
+
+    helpers.call_action(
+        "package_relationship_delete",
+        subject=subject["id"],
+        object=object_["id"],
+        type="depends_on",
+    )
+
+    assert helpers.call_action(
+        "package_show", id=subject["id"]
+    )["relationships_as_subject"] == []
+    assert helpers.call_action(
+        "package_show", id=object_["id"]
+    )["relationships_as_object"] == []
+
+
 def test_private_package():
     org = factories.Organization()
     stub = factories.Dataset.stub()
