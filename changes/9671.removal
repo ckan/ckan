@@ -1,1 +1,7 @@
-``ckan.model.DomainObject`` no longer defines ``__init__`` or inherits from ``DebugMixin`` (whose ``__repr__`` is superseded by dataclass-generated ``__repr__`` on all CKAN models). It's recommended to use SQLAlchemy's `dataclass integration <https://docs.sqlalchemy.org/en/21/orm/dataclasses.html>`_ when defining custom models to achieve similar behavior. All CKAN models are using this approach and can be used as a reference implementation.
+``ckan.model.DomainObject`` no longer defines ``__init__`` or inherits from
+``DebugMixin`` (whose ``__repr__`` is superseded by dataclass-generated
+``__repr__`` on all CKAN models and ``DebugMixin`` itself was removed from the
+codebase as result). It's recommended to use SQLAlchemy's `dataclass
+integration <https://docs.sqlalchemy.org/en/21/orm/dataclasses.html>`_ when
+defining custom models to achieve similar behavior. All CKAN models are using
+this approach and can be used as a reference implementation.

@@ -6,9 +6,8 @@ from typing import Any, Callable
 
 import sqlalchemy as sa
 from sqlalchemy import orm
-from typing_extensions import Self, override
+from typing_extensions import Self
 
-from ckan.lib.maintain import deprecated
 from .meta import registry, Session
 
 
@@ -27,35 +26,6 @@ class SessionMixin:
 
     """
     Session = Session
-
-
-@deprecated("Use `__repr__` provided by dataclass models.", since="2.13.0")
-class DebugMixin:
-    """DEPRECATED. Defines __repr__ method that shows all the model's columns.
-
-    Example:
-        class MyModel(DebugMixin, Base):
-            name: str
-            ...
-
-        >>> MyModel(name="hello world")
-        <MyModel name=hello world>
-    """
-
-    @override
-    def __repr__(self):
-        """Show model name and all the columns with their values.
-        """
-        output = u'<%s' % self.__class__.__name__
-        table = orm.class_mapper(self.__class__).persist_selectable
-        for col in table.c:
-            try:
-                output += u' %s=%s' % (col.name, getattr(self, col.name))
-            except Exception as inst:
-                output += u' %s=%s' % (col.name, inst)
-
-        output += '>'
-        return output
 
 
 class NameMixin(SessionMixin):
