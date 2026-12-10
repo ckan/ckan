@@ -194,7 +194,7 @@ def datastore_create(context: Context, data_dict: dict[str, Any]):
 
     # Set the datastore_active flag on the resource if necessary
     resobj = model.Resource.get(data_dict['resource_id'])
-    if resobj and not resobj.extras.get('datastore_active'):
+    if resobj and not (resobj.extras or {}).get('datastore_active'):
         log.debug(
             'Setting datastore_active=True on resource %s', resobj.id,
         )

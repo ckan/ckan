@@ -681,8 +681,8 @@ def resource_view_dictize(resource_view: model.ResourceView,
                           context: Context) -> dict[str, Any]:
     dictized = d.table_dictize(resource_view, context)
     dictized.pop('order')
-    config = dictized.pop('config', {})
-    dictized.update(config)
+    if config := dictized.pop('config', None):
+        dictized.update(config)
     resource = model.Resource.get(resource_view.resource_id)
     assert resource
     package_id = resource.package_id

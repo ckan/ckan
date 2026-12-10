@@ -4,6 +4,7 @@ import uuid
 from unittest import mock
 
 import pytest
+import sqlalchemy as sa
 
 from ckan import logic, model
 from ckan.common import config
@@ -524,3 +525,68 @@ def test_calling_with_only_id_doesnt_update_anything():
 
     result = helpers.call_action("resource_view_update", **params)
     assert result == resource_view
+
+
+@pytest.mark.ckan_config("ckan.views.default_views", "")
+@pytest.mark.ckan_config("ckan.plugins", "image_view")
+@pytest.mark.usefixtures("with_plugins")
+def test_resource_view_config_json_edge_cases():
+    from ckan.lib import datapreview
+    from ckan.logic.schema import (
+        default_create_resource_view_schema,
+        default_update_resource_view_schema,
+    )
+
+    ignore_missing = logic.get_validator("ignore_missing")
+    plugin = datapreview.get_view_plugin("image_view")
+    create_schema = default_create_resource_view_schema(plugin)
+    create_schema.update(
+        {"custom_list": [ignore_missing], "custom_nested": [ignore_missing]}
+    )
+    update_schema = default_update_resource_view_schema(plugin)
+    update_schema.update(
+        {"custom_list": [ignore_missing], "custom_nested": [ignore_missing]}
+    )
+
+    resource = factories.Resource()
+    view = helpers.call_action(
+        "resource_view_create",
+        context={"schema": create_schema},
+        resource_id=resource["id"],
+        title="Unicode & nested",
+        view_type="image_view",
+        image_url="https://example.com/img.png",
+        custom_list=[1, "ü", True, None],
+        custom_nested={"a": {"b": "c"}},
+    )
+    shown = helpers.call_action("resource_view_show", id=view["id"])
+    assert shown["image_url"] == "https://example.com/img.png"
+    assert shown["custom_list"] == [1, "ü", True, None]
+    assert shown["custom_nested"] == {"a": {"b": "c"}}
+
+    updated = helpers.call_action(
+        "resource_view_update",
+        context={"schema": update_schema},
+        id=view["id"],
+        title="Cleared config",
+    )
+    assert "custom_list" not in updated
+    assert "custom_nested" not in updated
+
+
+@pytest.mark.ckan_config("ckan.views.default_views", "")
+@pytest.mark.ckan_config("ckan.plugins", "image_view")
+@pytest.mark.usefixtures("with_plugins")
+def test_resource_view_actions_with_sql_null_config():
+    view = factories.ResourceView()
+    model.Session.execute(
+        sa.text("UPDATE resource_view SET config = NULL WHERE id = :id"),
+        {"id": view["id"]},
+    )
+    model.repo.commit_and_remove()
+
+    shown = helpers.call_action("resource_view_show", id=view["id"])
+    assert shown["id"] == view["id"]
+
+    views = helpers.call_action("resource_view_list", id=view["resource_id"])
+    assert [v["id"] for v in views] == [view["id"]]

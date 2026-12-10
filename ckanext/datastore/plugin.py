@@ -157,14 +157,16 @@ class DatastorePlugin(p.SingletonPlugin):
         )
         deleted = [
             res for res in query.all()
-            if res.extras.get('datastore_active') is True]
+            if (res.extras or {}).get('datastore_active') is True]
 
         for res in deleted:
             if self.backend.resource_exists(res.id):
                 self.backend.delete(context, {
                     'resource_id': res.id,
                 })
-            res.extras['datastore_active'] = False
+            extras = res.extras or {}
+            extras['datastore_active'] = False
+            res.extras = extras
             res_query.filter_by(id=res.id).update(
                 {'extras': res.extras}, synchronize_session=False)
 

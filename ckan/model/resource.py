@@ -9,7 +9,9 @@ from collections import OrderedDict
 from sqlalchemy.ext.orderinglist import ordering_list
 from sqlalchemy import orm
 from ckan.common import config
-from sqlalchemy import types, Column, Table, ForeignKey, Index
+from sqlalchemy import types, CheckConstraint, Column, Table, ForeignKey, Index
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.mutable import MutableDict
 from typing_extensions import Self
 
 import ckan.model.meta as meta
@@ -54,7 +56,14 @@ resource_table = Table(
     Column('cache_url', types.UnicodeText),
     Column('cache_last_updated', types.DateTime),
     Column('url_type', types.UnicodeText),
-    Column('extras', _types.JsonDictType),
+    Column(
+        'extras',
+        MutableDict.as_mutable(JSONB(none_as_null=True)),
+        CheckConstraint(
+            "jsonb_typeof(extras) = 'object'",
+            name='resource_extras_object',
+        ),
+    ),
     Column('state', types.UnicodeText, default=core.State.ACTIVE),
     Index('idx_package_resource_id', 'id'),
     Index('idx_package_resource_package_id', 'package_id'),
@@ -81,7 +90,7 @@ class Resource(core.StatefulObjectMixin,
     cache_url: Mapped[str]
     cache_last_update: Mapped[datetime.datetime]
     url_type: Mapped[str]
-    extras: dict[str, Any]
+    extras: dict[str, Any] | None
     state: Mapped[str]
 
     extra_columns: ClassVar[Optional[list[str]]] = None

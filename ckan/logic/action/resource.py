@@ -218,21 +218,6 @@ def resource_search(  # noqa: C901
     Note: The search is limited to search against extra fields declared in
     the config setting ``ckan.extra_resource_fields``.
 
-    Note: Due to a Resource's extra fields being stored as a json blob, the
-    match is made against the json string representation.  As such, false
-    positives may occur:
-
-    If the search criteria is: ::
-
-        query = "field1:term1"
-
-    Then a json blob with the string representation of: ::
-
-        {"field1": "foo", "field2": "term1"}
-
-    will match the search criteria!  This is a known short-coming of this
-    approach.
-
     All matches are made ignoring case; and apart from the ``"hash"`` field,
     a term matches if it is a substring of the field's value.
 
@@ -302,30 +287,27 @@ def resource_search(  # noqa: C901
             raise ValidationError({"query": msg})
 
         # prevent pattern injection
-        term = misc.escape_sql_like_special_characters(term)
+        safe_term = misc.escape_sql_like_special_characters(term)
 
         model_attr = getattr(model.Resource, field)
 
         # Treat the has field separately, see docstring.
         if field == "hash":
-            q = q.filter(model_attr.ilike(str(term) + "%"))
+            q = q.filter(model_attr.ilike(str(safe_term) + "%"))
 
-        # Resource extras are stored in a json blob.  So searching for
-        # matching fields is a bit trickier. See the docstring.
+        # Resource extras are stored as JSONB.
         elif field in model.Resource.get_extra_columns():
-            model_attr = getattr(model.Resource, "extras")
-
-            like = sa.or_(
-                model_attr.ilike("""%%"%s": "%%%s%%",%%""" % (field, term)),
-                model_attr.ilike("""%%"%s": "%%%s%%"}""" % (field, term)),
+            q = q.filter(
+                model.Resource.extras[field].astext.ilike(  # pyright: ignore[reportOptionalSubscript]
+                    "%" + str(safe_term) + "%"
+                )
             )
-            q = q.filter(like)
 
         # Just a regular field
         else:
             column = model_attr.property.columns[0]
             if isinstance(column.type, sa.UnicodeText):
-                q = q.filter(model_attr.ilike("%" + str(term) + "%"))
+                q = q.filter(model_attr.ilike("%" + str(safe_term) + "%"))
             else:
                 q = q.filter(model_attr == term)
 
@@ -407,7 +389,11 @@ def resource_update(  # noqa: C901
         raise NotFound(_("Resource was not found."))
 
     # Persist the datastore_active extra if already present and not provided
-    if "datastore_active" in resource.extras and "datastore_active" not in data_dict:
+    if (
+        resource.extras
+        and "datastore_active" in resource.extras
+        and "datastore_active" not in data_dict
+    ):
         data_dict["datastore_active"] = resource.extras["datastore_active"]
 
     for plugin in plugins.PluginImplementations(plugins.IResourceController):

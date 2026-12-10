@@ -6,6 +6,7 @@ import uuid
 from unittest import mock
 
 import pytest
+import sqlalchemy as sa
 from freezegun import freeze_time
 
 import ckan.plugins as p
@@ -564,6 +565,84 @@ def test_resource_search_test_percentage_is_escaped():
     factories.Resource(description="indexed resource", format="json")
     result = helpers.call_action("resource_search", query="description:index%")
     assert result == {"count": 0, "results": []}
+
+
+@pytest.mark.usefixtures("clean_db")
+def test_resource_search_extra_field_edge_cases():
+    factories.Resource(
+        alt_url="https://example.com/My_Path/100%/file",
+        other_extra="unrelated",
+    )
+    factories.Resource(
+        alt_url="https://example.com/other",
+        other_extra="My_Path",
+    )
+
+    result = helpers.call_action("resource_search", query="alt_url:my_path")
+    assert result["count"] == 1
+    assert result["results"][0]["alt_url"] == "https://example.com/My_Path/100%/file"
+
+    result = helpers.call_action("resource_search", query="alt_url:100%")
+    assert result["count"] == 1
+
+    result = helpers.call_action("resource_search", query="alt_url:100%%")
+    assert result["count"] == 0
+
+
+@pytest.mark.usefixtures("clean_db")
+def test_resource_extras_json_edge_cases():
+    pkg = factories.Dataset()
+    extra_fields = {
+        "nested": {"key": "valüé", "items": [1, 2.5, True, False, None]},
+        "quoted": 'a "quote" and \\ backslash',
+        "flag": True,
+        "count": 0,
+        "empty_val": None,
+    }
+    created = helpers.call_action(
+        "resource_create",
+        package_id=pkg["id"],
+        url="https://example.com/data.csv",
+        **extra_fields,
+    )
+    shown = helpers.call_action("resource_show", id=created["id"])
+    for key, expected in extra_fields.items():
+        assert shown[key] == expected
+
+    patched = helpers.call_action(
+        "resource_patch",
+        id=created["id"],
+        nested={"updated": ["ñ"]},
+    )
+    assert patched["nested"] == {"updated": ["ñ"]}
+    assert patched["quoted"] == extra_fields["quoted"]
+
+    updated = helpers.call_action(
+        "resource_update",
+        id=created["id"],
+        url="https://example.com/data.csv",
+    )
+    assert "nested" not in updated
+
+
+@pytest.mark.usefixtures("clean_db")
+def test_resource_actions_with_sql_null_extras():
+    res = factories.Resource(url="https://example.com/null-extras.csv")
+    model.Session.execute(
+        sa.text("UPDATE resource SET extras = NULL WHERE id = :id"),
+        {"id": res["id"]},
+    )
+    model.repo.commit_and_remove()
+
+    shown = helpers.call_action("resource_show", id=res["id"])
+    assert shown["id"] == res["id"]
+
+    updated = helpers.call_action(
+        "resource_update",
+        id=res["id"],
+        url="https://example.com/updated.csv",
+    )
+    assert updated["url"] == "https://example.com/updated.csv"
 
 
 def test_resource_patch_updating_single_field():
