@@ -193,9 +193,9 @@ def package_relationship_update(
     pkg1 = model.Package.get(id)
     pkg2 = model.Package.get(id2)
     if not pkg1:
-        raise tk.ObjectNotFound(tk._("Subject package %s was not found.") % repr(id))
+        raise tk.ObjectNotFound(f"Subject package {id} was not found.")
     if not pkg2:
-        raise tk.ObjectNotFound(tk._("Object package %s was not found.") % repr(id2))
+        raise tk.ObjectNotFound(f"Object package {id2} was not found.")
 
     _data, errors = tk.navl_validate(data_dict, schema, context)
     if errors:
