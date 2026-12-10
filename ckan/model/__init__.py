@@ -66,10 +66,6 @@ from ckan.model.resource_view import (
     ResourceView,
     resource_view_table,
 )
-from ckan.model.package_relationship import (
-    PackageRelationship,
-    package_relationship_table,
-)
 from ckan.model.task_status import (
     TaskStatus,
     task_status_table,
@@ -122,7 +118,6 @@ __all__ = [
     "group_table", "member_table",
     "Resource", "DictProxy", "resource_table",
     "ResourceView", "resource_view_table",
-    "PackageRelationship", "package_relationship_table",
     "TaskStatus", "task_status_table",
     "Vocabulary", "VOCABULARY_NAME_MAX_LENGTH", "VOCABULARY_NAME_MIN_LENGTH",
     "term_translation_table", "UserFollowingUser", "UserFollowingDataset",

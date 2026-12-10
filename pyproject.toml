@@ -185,7 +185,6 @@ extend-exclude = [
   "ckan/model/modification.py",
   "ckan/model/package.py",
   "ckan/model/package_extra.py",
-  "ckan/model/package_relationship.py",
   "ckan/model/resource.py",
   "ckan/model/system_info.py",
   "ckan/model/tag.py",

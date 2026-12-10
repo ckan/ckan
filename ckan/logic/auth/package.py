@@ -38,29 +38,6 @@ def license_list(context: Context, data_dict: DataDict) -> AuthResult:
 
 
 @logic.auth_allow_anonymous_access
-def package_relationships_list(context: Context, data_dict: DataDict) -> AuthResult:
-    user = context.get("user")
-
-    id = data_dict["id"]
-    id2 = data_dict.get("id2")
-
-    # If we can see each package we can see the relationships
-    authorized1 = authz.is_authorized_boolean("package_show", context, {"id": id})
-    if id2:
-        authorized2 = authz.is_authorized_boolean("package_show", context, {"id": id2})
-    else:
-        authorized2 = True
-
-    if not (authorized1 and authorized2):
-        return {
-            "success": False,
-            "msg": _("User %s not authorized to read these packages") % user,
-        }
-    else:
-        return {"success": True}
-
-
-@logic.auth_allow_anonymous_access
 def package_show(context: Context, data_dict: DataDict) -> AuthResult:
     user = context.get("user")
     package = get_package_object(context, data_dict)
@@ -170,25 +147,6 @@ def package_create(
     return {"success": True}
 
 
-def package_relationship_create(context: Context, data_dict: DataDict) -> AuthResult:
-    user = context["user"]
-
-    id = data_dict["subject"]
-    id2 = data_dict["object"]
-
-    # If we can update each package we can see the relationships
-    authorized1 = authz.is_authorized_boolean("package_update", context, {"id": id})
-    authorized2 = authz.is_authorized_boolean("package_update", context, {"id": id2})
-
-    if not (authorized1 and authorized2):
-        return {
-            "success": False,
-            "msg": _("User %s not authorized to edit these packages") % user,
-        }
-    else:
-        return {"success": True}
-
-
 def package_collaborator_create(context: Context, data_dict: DataDict) -> AuthResult:
     """Checks if a user is allowed to add collaborators to a package
 
@@ -276,10 +234,6 @@ def package_revise(context: Context, data_dict: DataDict) -> AuthResult:
     return authz.is_authorized("package_update", context, data_dict["update"])
 
 
-def package_relationship_update(context: Context, data_dict: DataDict) -> AuthResult:
-    return authz.is_authorized("package_relationship_create", context, data_dict)
-
-
 def package_owner_org_update(context: Context, data_dict: DataDict) -> AuthResult:
     # sysadmins only
     return {"success": False}
@@ -321,24 +275,6 @@ def package_delete(context: Context, data_dict: DataDict) -> AuthResult:
 def dataset_purge(context: Context, data_dict: DataDict) -> AuthResult:
     # Only sysadmins are authorized to purge packages
     return {"success": False}
-
-
-def package_relationship_delete(context: Context, data_dict: DataDict) -> AuthResult:
-    user = context["user"]
-    relationship = context["relationship"]
-
-    # If you can create this relationship the you can also delete it
-    authorized = authz.is_authorized_boolean(
-        "package_relationship_create", context, data_dict
-    )
-    if not authorized:
-        return {
-            "success": False,
-            "msg": _("User %s not authorized to delete relationship %s")
-            % (user, relationship.id),
-        }
-    else:
-        return {"success": True}
 
 
 def package_collaborator_delete(context: Context, data_dict: DataDict) -> AuthResult:
