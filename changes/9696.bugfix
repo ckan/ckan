@@ -1,0 +1,1 @@
+A resource field holding a value that is not JSON serializable (e.g. a file sent in a field other than `upload`) raised a `TypeError`. It is now a validation error.

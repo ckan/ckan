@@ -5,11 +5,15 @@
 import warnings
 
 import copy
+import datetime
 import decimal
 import fractions
+import io
 import unittest.mock as mock
+import uuid
 from faker import Faker
 import pytest
+from werkzeug.datastructures import FileStorage
 
 import ckan.lib.navl.dictization_functions as df
 import ckan.logic.validators as validators
@@ -954,3 +958,38 @@ def test_url_validator():
     url = {("url",): "ftp://example.com"}
     validators.url_validator(key, url, errors, {})
     assert errors[key] == ['Please provide a valid URL']
+
+
+def test_extras_valid_json_accepts_serializable_values():
+    extras = {"text": "a", "number": 1, "list": [1, 2], "dict": {"a": None}}
+
+    assert validators.extras_valid_json(extras, {}) == extras
+
+
+def test_extras_valid_json_rejects_a_file():
+    # e.g. a file sent to resource_create in a field that is not "upload"
+    upload = FileStorage(io.BytesIO(b"a,b"), filename="data.csv")
+
+    with pytest.raises(df.Invalid) as e:
+        validators.extras_valid_json({"file": upload}, {})
+
+    assert e.value.error == "Could not parse extra 'file' as valid JSON"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        datetime.datetime(2026, 1, 1, 10, 30),
+        datetime.date(2026, 1, 1),
+        decimal.Decimal("1.5"),
+        b"bytes",
+        {1, 2},
+        uuid.uuid4(),
+        object(),
+    ],
+)
+def test_extras_valid_json_rejects_other_non_serializable_values(value):
+    with pytest.raises(df.Invalid) as e:
+        validators.extras_valid_json({"field": value}, {})
+
+    assert e.value.error == "Could not parse extra 'field' as valid JSON"
