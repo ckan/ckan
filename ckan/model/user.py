@@ -10,7 +10,7 @@ from hashlib import sha1, md5
 
 import passlib.utils
 import sqlalchemy as sa
-from passlib.hash import pbkdf2_sha512
+from passlib.handlers.pbkdf2 import pbkdf2_sha512
 from sqlalchemy.sql.expression import or_, and_
 from sqlalchemy.orm import synonym, Mapped
 from sqlalchemy import types, Column, Table, func, Index
