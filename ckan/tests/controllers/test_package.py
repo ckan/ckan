@@ -677,6 +677,22 @@ class TestPackageRead(object):
         assert helpers.body_contains(response, dataset["title"])
         assert helpers.body_contains(response, dataset["notes"][:60].split("\n")[0])
 
+    def test_resource_item_link_name_includes_visible_text(self, app):
+        # WCAG 2.5.3 Label in Name: an aria-label would replace the link's
+        # visible text (display name and format badge) as its accessible name
+        dataset = factories.Dataset()
+        factories.Resource(package_id=dataset["id"], name="Sales data", format="CSV")
+        factories.Resource(
+            package_id=dataset["id"], name="", description="", format="JSON"
+        )
+        response = app.get(url_for("dataset.read", id=dataset["name"]))
+        links = BeautifulSoup(response.body).select(".resource-item > div > a.heading")
+        assert len(links) == 2
+        for link in links:
+            assert link.get("aria-label") is None
+        texts = [link.get_text(" ", strip=True) for link in links]
+        assert texts == ["Sales data CSV", "Unnamed resource JSON"]
+
     def test_organization_members_can_read_private_datasets(self, app):
         members = {
             "member": factories.UserWithToken(),
