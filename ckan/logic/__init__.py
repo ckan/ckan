@@ -30,7 +30,6 @@ from ckan.types import (
 )
 from ckan.logic.validation import (
     UnknownSchema,  # pyright: ignore[reportUnusedImport]  # noqa: F401
-    clear_schemas_cache,  # pyright: ignore[reportUnusedImport]  # noqa: F401
     get_schema,
 )
 

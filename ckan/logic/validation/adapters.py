@@ -51,9 +51,8 @@ def _wrap_navl_hook(
             all_errors=field_ctx.all_errors,
             context=field_ctx.context,
             child_errors=field_ctx.child_errors,
-            _state=field_ctx._state,
         )
-        _run_pipeline(validators, hook_ctx)
+        _run_pipeline(validators, hook_ctx, pass_missing=True)
         if hook_name == "__before" and is_dict:
             remaining_extras = field_ctx.value.pop("__extras", None)
             if isinstance(remaining_extras, dict):

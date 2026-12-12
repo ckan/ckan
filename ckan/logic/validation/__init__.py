@@ -29,7 +29,6 @@ from .nodes import (
     TreeValidatorFn,
     UnknownPolicy,
     ValidatorSpec,
-    is_tree_validator,
     tree_validator,
     validate_tree,
 )
@@ -57,10 +56,8 @@ __all__ = [
     "ValidatorSpec",
     "adapt_node",
     "adapt_schema",
-    "clear_schemas_cache",
     "get_schema",
     "get_schema_adapters",
-    "is_tree_validator",
     "tree_validator",
     "validate_tree",
     "validator_args",
@@ -100,10 +97,6 @@ def validator_args(fn: types.ComplexSchemaFunc) -> types.PlainSchemaFunc:
         return fn(**kwargs)
 
     return wrapper
-
-
-def clear_schemas_cache() -> None:
-    schemas.reset()
 
 
 def _normalize_schema_key(key: SchemaKey) -> NormalizedKey:

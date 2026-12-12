@@ -46,6 +46,7 @@ from ckan.lib.jobs import (
     job_from_id,
 )
 from ckan.logic.validators import Invalid
+from ckan.logic.validation import validator_args
 from ckan.lib.navl.dictization_functions import (
     validate as navl_validate,
     missing,
@@ -166,7 +167,6 @@ __all__ = [
 
 get_converter = get_validator
 validate_action_data = validate
-validator_args = schema.validator_args
 
 
 # Wrapper for the render_snippet function as it uses keywords rather than

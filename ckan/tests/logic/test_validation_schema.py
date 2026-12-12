@@ -283,6 +283,64 @@ class TestTreeAwareValidators:
             "resources": [{"name": ["Resource name duplicates package name"]}]
         }
 
+    def test_tree_validator_on_missing_respected_in_navl_schema(self):
+        called: list[str] = []
+
+        @tree_validator(on_missing=False)
+        def skip_when_missing(field: FieldContext) -> Any:
+            called.append("skip_when_missing")
+            return f"seen:{field.value}"
+
+        @tree_validator(on_missing=True)
+        def populate_if_flag(field: FieldContext) -> Any:
+            called.append("populate_if_flag")
+            if field.context.get("populate"):
+                return "filled"
+            return None
+
+        schema = adapt_schema(
+            {
+                "a": [skip_when_missing],
+                "b": [populate_if_flag, skip_when_missing],
+            }
+        )
+
+        data, errors = schema.validate({})
+        assert errors == {}
+        assert data == {}
+        assert called == ["populate_if_flag"]
+
+        called.clear()
+        data, errors = schema.validate({"a": "ok"}, context={"populate": True})
+        assert errors == {}
+        assert data == {"a": "seen:ok", "b": "seen:filled"}
+        assert called == ["skip_when_missing", "populate_if_flag", "skip_when_missing"]
+
+    def test_on_missing_per_validator_with_before_and_after_hooks(self):
+        @tree_validator(on_missing=True)
+        def fallback_email(field: FieldContext) -> Any:
+            if field.value is tk.missing:
+                return "default@example.org"
+            return field.value
+
+        schema = adapt_schema(
+            {
+                "name": [nv.not_empty, nv.unicode_safe],
+                "title": [nv.if_empty_same_as("name"), nv.unicode_safe],
+                "email": [nv.ignore_missing, nv.unicode_safe],
+            }
+        )
+        schema.field("title").prepend(lambda v: v.strip())
+        schema.field("email").prepend(lambda v: v.strip()).after(fallback_email)
+
+        data, errors = schema.validate({"name": "pkg"})
+        assert errors == {}
+        assert data == {
+            "name": "pkg",
+            "title": "pkg",
+            "email": "default@example.org",
+        }
+
 
 class TestModificationAPI:
     def test_field_modifications_on_navl_schema(self):

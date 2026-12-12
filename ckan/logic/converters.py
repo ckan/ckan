@@ -113,8 +113,17 @@ def convert_from_tags(vocab: Any) -> DataValidator:
         tags = []
         for k in data.keys():
             if k[0] == 'tags':
-                if data[k].get('vocabulary_id') == v.id:
-                    name = data[k].get('display_name', data[k]['name'])
+                val = data[k]
+                if isinstance(val, dict):
+                    if val.get('vocabulary_id') == v.id:
+                        name = val.get('display_name', val['name'])
+                        tags.append(name)
+                elif k[-1] == 'vocabulary_id' and val == v.id:
+                    tag_idx = k[1]
+                    name = data.get(
+                        ('tags', tag_idx, 'display_name'),
+                        data[('tags', tag_idx, 'name')],
+                    )
                     tags.append(name)
         data[key] = tags
     return func

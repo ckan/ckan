@@ -23,6 +23,7 @@ import ckan.logic as logic
 import ckan.authz as authz
 from ckan.lib import files
 from ckan.lib.webassets_tools import webassets_init, register_core_assets
+from ckan.logic.validation import schemas
 
 from ckan.common import CKANConfig, config, config_declaration
 from ckan.exceptions import CkanConfigurationException
@@ -230,7 +231,7 @@ def update_config() -> None:
     logic.clear_actions_cache()
     logic.load_actions()
     logic.clear_validators_cache()
-    logic.clear_schemas_cache()
+    schemas.reset()
     authz.clear_auth_functions_cache()
 
     # Close current session and open database connections to ensure a clean
