@@ -230,6 +230,7 @@ def update_config() -> None:
     logic.clear_actions_cache()
     logic.load_actions()
     logic.clear_validators_cache()
+    logic.clear_schemas_cache()
     authz.clear_auth_functions_cache()
 
     # Close current session and open database connections to ensure a clean

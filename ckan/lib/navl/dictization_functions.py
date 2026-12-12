@@ -275,13 +275,23 @@ def _remove_blank_keys(schema: dict[str, Any]):
 
 def validate(
     data: dict[str, Any],
-    schema: dict[str, Any],
+    schema: Any,
     context: Optional[Context] = None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     '''Validate an unflattened nested dict against a schema.'''
+    # avoid circular import
+    from ckan.logic.validation import ValidationSchema, adapt_schema
     context = context or {}
 
-    assert isinstance(data, dict)
+    # TODO: also adapt dict schemas and remove the code after this conditional
+    # block
+    if not isinstance(schema, dict):
+        validation_schema = (
+            schema
+            if isinstance(schema, ValidationSchema)
+            else adapt_schema(schema)
+        )
+        return validation_schema.validate(data, context)
 
     # store any empty lists in the data as they will get stripped out by
     # the _validate function. We do this so we can differentiate between

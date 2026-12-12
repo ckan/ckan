@@ -35,6 +35,7 @@ from ckan.logic import (  # noqa
     fresh_context,
     validate,
     schema,
+    get_schema,
 )
 
 import ckan.plugins.blanket as blanket
@@ -138,6 +139,7 @@ __all__ = [
     "get_endpoint",
     "get_job_queue",
     "get_or_bust",
+    "get_schema",
     "get_site_user",
     "get_validator",
     "h",

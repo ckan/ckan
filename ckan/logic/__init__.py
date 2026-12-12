@@ -28,6 +28,12 @@ from ckan.types import (
     ChainedAuthFunction, DataDict, ErrorDict, Context, FlattenDataDict,
     FlattenKey, Schema, Validator, ValidatorFactory
 )
+from ckan.logic.validation import (
+    UnknownSchema,  # pyright: ignore[reportUnusedImport]  # noqa: F401
+    clear_schemas_cache,  # pyright: ignore[reportUnusedImport]  # noqa: F401
+    get_schema,
+)
+
 
 T = TypeVar("T")
 Decorated = TypeVar("Decorated")
@@ -663,33 +669,53 @@ def get_or_bust(
     return tuple(values)
 
 
-def validate(schema_func: Callable[[], Schema],
-             can_skip_validator: bool = False) -> Callable[[Action], Action]:
+def validate(
+    schema_func: str | Callable[[], Schema] | Any,
+    can_skip_validator: bool = False,
+    variant: str | Callable[[Context, DataDict], str | None] | None = None,
+) -> Callable[[Action], Action]:
     """A decorator that validates an action function against a given schema.
 
-    Example::
+    ``schema_func`` can be a registered schema name (resolved via
+    :py:func:`get_schema`), a
+    :py:class:`~ckan.logic.validation.ValidationSchema`, a callable returning a
+    schema, or any object supported by a registered schema adapter.
 
-        def schema_func():
-            return {
-                "a": [get_validator("int_validator")],
-                "__extras": [get_validator("ignore")]
-            }
-
-        @validate_action_data(schema_function)
-        def my_action(context, data_dict):
-            return data_dict
-
-        data = {"a": "1", "b": "2"}
-        assert my_action({}, data) == {"a": 1}
+    ``variant`` can be an optional string(e.g., ``None`` for default dataset,
+    ``camel_photos`` for a custom dataset type) or a function that is applied
+    to data and returns the variant name. The later can be used to dynamically
+    choose the variant based on the ``type`` field of the data.
     """
     def action_decorator(action: Action) -> Action:
+        from ckan.logic.validation import get_schema_adapters
+
         @functools.wraps(action)
         def wrapper(context: Context, data_dict: DataDict):
             if can_skip_validator:
                 if context.get('skip_validation'):
                     return action(context, data_dict)
 
-            schema = context.get('schema', schema_func())
+            if 'schema' in context:
+                schema = context['schema']
+
+            elif isinstance(schema_func, str):
+                resolved_variant = (
+                    variant(context, data_dict) if callable(variant) else variant
+                )
+                schema = get_schema(
+                    schema_func, variant=resolved_variant, context=context
+                )
+
+            elif callable(schema_func) and all(
+                    not a.can_adapt(schema_func) for a in get_schema_adapters()
+            ):
+                # classic CKAN behavior, function that returns schema dictionary
+                schema = schema_func()
+
+            else:
+                # schema_func will be adapted into canonical tree during validation
+                schema = schema_func
+
             data_dict, errors = _validate(data_dict, schema, context)
             if errors:
                 raise ValidationError(errors)
