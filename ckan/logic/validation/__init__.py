@@ -43,7 +43,6 @@ __all__ = [
     "FieldPath",
     "ListNode",
     "NavlAdapter",
-    "NormalizedKey",
     "ObjectNode",
     "PathSegment",
     "SchemaAdapter",

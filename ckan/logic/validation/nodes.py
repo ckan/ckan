@@ -161,6 +161,13 @@ def _delete_path(root: Any, path: FieldPath) -> Any:
 
 
 @dataclass
+class _RunState:
+    root_schema: ObjectNode | None = None
+    deleted_paths: set[FieldPath] = field(default_factory=set)
+    extras_expanded_paths: set[FieldPath] = field(default_factory=set)
+
+
+@dataclass
 class FieldContext:
     """Context passed to tree-aware validators."""
 
@@ -173,6 +180,8 @@ class FieldContext:
     context: Context
     dropped: bool = False
     child_errors: dict[str, Any] = field(default_factory=dict)
+    _halt_on_drop: bool = False
+    _state: _RunState | None = None
 
     @property
     def has_errors(self) -> bool:
@@ -184,6 +193,7 @@ class FieldContext:
 
     def drop(self) -> None:
         self.dropped = True
+        self._halt_on_drop = True
 
     def add_error(
         self,
@@ -225,6 +235,9 @@ class _FlatDataProxy(MutableMapping[FlattenKey, Any]):
             return self._ctx.value
         val = _read_path(self._ctx.root, key, default=UNSET)
         if val is UNSET:
+            flat = self._flatten_keys()
+            if key in flat:
+                return flat[key]
             raise KeyError(key)
         return val
 
@@ -235,6 +248,8 @@ class _FlatDataProxy(MutableMapping[FlattenKey, Any]):
             if self._ctx.path:
                 _write_path(self._ctx.root, self._ctx.path, value)
             return
+        if self._ctx._state is not None:
+            self._ctx._state.deleted_paths.discard(key)
         _write_path(self._ctx.root, key, value)
 
     def __delitem__(self, key: FlattenKey) -> None:
@@ -242,27 +257,55 @@ class _FlatDataProxy(MutableMapping[FlattenKey, Any]):
             self._ctx.dropped = True
             self._ctx.value = missing
             _delete_path(self._ctx.root, key)
+            if (
+                self._ctx._state is not None
+                and key
+                and key[-1] == "__extras"
+            ):
+                self._ctx._state.extras_expanded_paths.add(key[:-1])
             return
         removed = _delete_path(self._ctx.root, key)
         if removed is missing:
             raise KeyError(key)
+        if self._ctx._state is not None:
+            self._ctx._state.deleted_paths.add(key)
 
     def _flatten_keys(self) -> dict[FlattenKey, Any]:
         flat: dict[FlattenKey, Any] = {}
+        state = self._ctx._state
+        root_schema = state.root_schema if state is not None else None
+        expanded = state.extras_expanded_paths if state is not None else set()
 
-        def _walk(obj: Any, prefix: FieldPath) -> None:
-            if isinstance(obj, dict):
-                for k, v in obj.items():
-                    next_p = prefix + (k,)
-                    if isinstance(v, list) and v and isinstance(v[0], dict):
-                        for idx, item in enumerate(v):
-                            _walk(item, next_p + (idx,))
-                    elif isinstance(v, dict) and k != "__extras":
-                        _walk(v, next_p)
-                    else:
-                        flat[next_p] = v
+        def _walk(
+            obj: Any, prefix: FieldPath, node: SchemaNode | None
+        ) -> None:
+            if not isinstance(obj, dict):
+                return
+            if (
+                isinstance(node, ObjectNode)
+                and prefix
+                and not node.fields
+                and prefix not in expanded
+                and "__extras" not in obj
+                and obj
+            ):
+                flat[prefix + ("__extras",)] = dict(obj)
+                return
+            for k, v in obj.items():
+                next_p = prefix + (k,)
+                child_node = (
+                    node.fields.get(k) if isinstance(node, ObjectNode) else None
+                )
+                if isinstance(v, list) and v and isinstance(v[0], dict):
+                    item_node = (
+                        child_node.item if isinstance(child_node, ListNode) else None
+                    )
+                    for idx, item in enumerate(v):
+                        _walk(item, next_p + (idx,), item_node)
+                else:
+                    flat[next_p] = v
 
-        _walk(self._ctx.root, ())
+        _walk(self._ctx.root, (), root_schema)
         if not self._ctx.dropped and self._ctx.path:
             flat[self._ctx.path] = self._ctx.value
         return flat
@@ -359,7 +402,7 @@ def _run_pipeline(
             _invoke_validator(spec, field_ctx)
         except StopOnError:
             return False
-        if field_ctx.dropped:
+        if field_ctx.dropped and field_ctx._halt_on_drop:
             return False
     return True
 
@@ -575,6 +618,7 @@ class SchemaNode:
         context: Context,
         *,
         partial: bool = False,
+        _state: _RunState | None = None,
     ) -> tuple[Any, bool, Any]:
         """Validate ``value`` and return ``(validated_value, keep, node_errors)``."""
         raise NotImplementedError
@@ -598,14 +642,26 @@ class FieldNode(SchemaNode):
         context: Context,
         *,
         partial: bool = False,
+        _state: _RunState | None = None,
     ) -> tuple[Any, bool, Any]:
         check_ctx = self._make_check_ctx(value, path, parent, root, all_errors, context)
         if self._is_ignored(check_ctx):
             return missing, False, []
 
         if value is missing:
+            if _state is not None and path in _state.deleted_paths:
+                return self._handle_deleted(
+                    path, parent, root, all_errors, context, _state
+                )
             return self._handle_missing(
-                check_ctx, path, parent, root, all_errors, context, partial=partial
+                check_ctx,
+                path,
+                parent,
+                root,
+                all_errors,
+                context,
+                partial=partial,
+                _state=_state,
             )
 
         if self._is_forbidden(check_ctx):
@@ -626,6 +682,7 @@ class FieldNode(SchemaNode):
             errors=errors,
             all_errors=all_errors,
             context=context,
+            _state=_state,
         )
 
         if not _run_pipeline(self.before_validators, field_ctx):
@@ -638,6 +695,30 @@ class FieldNode(SchemaNode):
         keep = not field_ctx.dropped and field_ctx.value is not missing
         return field_ctx.value, keep, errors
 
+    def _handle_deleted(
+        self,
+        path: FieldPath,
+        parent: dict[str, Any] | list[Any],
+        root: dict[str, Any],
+        all_errors: dict[str, Any],
+        context: Context,
+        _state: _RunState | None,
+    ) -> tuple[Any, bool, Any]:
+        errors: list[str] = []
+        field_ctx = FieldContext(
+            path=path,
+            value=None,
+            parent=parent,
+            root=root,
+            errors=errors,
+            all_errors=all_errors,
+            context=context,
+            dropped=True,
+            _state=_state,
+        )
+        _run_pipeline(self.core_validators, field_ctx)
+        return missing, False, errors
+
     def _handle_missing(
         self,
         check_ctx: FieldContext,
@@ -648,6 +729,7 @@ class FieldNode(SchemaNode):
         context: Context,
         *,
         partial: bool,
+        _state: _RunState | None = None,
     ) -> tuple[Any, bool, Any]:
         if self._is_forbidden(check_ctx):
             return missing, False, []
@@ -666,6 +748,7 @@ class FieldNode(SchemaNode):
                 errors=errors,
                 all_errors=all_errors,
                 context=context,
+                _state=_state,
             )
             _run_pipeline(self.after_validators, field_ctx)
             return field_ctx.value, not field_ctx.dropped, errors
@@ -680,6 +763,7 @@ class FieldNode(SchemaNode):
                 errors=errors,
                 all_errors=all_errors,
                 context=context,
+                _state=_state,
             )
             if _run_pipeline(self.before_validators, field_ctx):
                 if _run_pipeline(self.core_validators, field_ctx):
@@ -719,6 +803,7 @@ class ObjectNode(SchemaNode):
         context: Context,
         *,
         partial: bool = False,
+        _state: _RunState | None = None,
     ) -> tuple[Any, bool, Any]:
         check_ctx = self._make_check_ctx(value, path, parent, root, all_errors, context)
         if self._is_ignored(check_ctx):
@@ -752,6 +837,7 @@ class ObjectNode(SchemaNode):
             errors=pre_errors,
             all_errors=all_errors,
             context=context,
+            _state=_state,
         )
         if not _run_pipeline(self.before_validators, pre_ctx):
             return pre_ctx.value, not pre_ctx.dropped, pre_errors or node_errors
@@ -773,7 +859,65 @@ class ObjectNode(SchemaNode):
             pre_errors,
             context,
             partial=partial,
+            _state=_state,
         )
+
+    def _validate_fields(
+        self,
+        raw_mapping: dict[str, Any],
+        output: dict[str, Any],
+        path: FieldPath,
+        active_root: dict[str, Any],
+        all_errors: dict[str, Any],
+        node_errors: dict[str, Any],
+        context: Context,
+        *,
+        partial: bool,
+        _state: _RunState | None = None,
+    ) -> None:
+        initial_list_lens = {
+            k: len(v)
+            for k, v in raw_mapping.items()
+            if isinstance(v, list) and isinstance(self.fields.get(k), ListNode)
+        }
+        ordered_fields = [
+            (k, n) for k, n in self.fields.items() if isinstance(n, FieldNode)
+        ] + [
+            (k, n) for k, n in self.fields.items() if not isinstance(n, FieldNode)
+        ]
+
+        for field_name, child_node in ordered_fields:
+            raw_val = output.get(field_name, missing)
+            appended_tail: list[Any] = []
+            if isinstance(child_node, ListNode) and isinstance(raw_val, list):
+                orig_len = initial_list_lens.get(field_name, 0)
+                if len(raw_val) > orig_len:
+                    appended_tail = raw_val[orig_len:]
+                    raw_val = raw_val[:orig_len] if orig_len > 0 else missing
+            val, keep, err = child_node.validate_node(
+                raw_val,
+                path + (field_name,),
+                output,
+                active_root,
+                all_errors,
+                context,
+                partial=partial,
+                _state=_state,
+            )
+            if appended_tail:
+                base_list = val if (keep and isinstance(val, list)) else []
+                output[field_name] = base_list + appended_tail
+            elif keep:
+                output[field_name] = val
+            elif raw_val is missing and err:
+                output[field_name] = missing
+            else:
+                output.pop(field_name, None)
+            if err:
+                node_errors[field_name] = err
+
+        for k in [k for k, v in output.items() if v is missing]:
+            output.pop(k, None)
 
     def _validate_mapping(
         self,
@@ -787,6 +931,7 @@ class ObjectNode(SchemaNode):
         context: Context,
         *,
         partial: bool,
+        _state: _RunState | None = None,
     ) -> tuple[Any, bool, Any]:
         unknown_data = {k: v for k, v in raw_mapping.items() if k not in self.fields}
         output: dict[str, Any] = {
@@ -796,26 +941,27 @@ class ObjectNode(SchemaNode):
         if path:
             _write_path(root, path, output)
 
-        for field_name, child_node in self.fields.items():
-            raw_val = output.get(field_name, missing)
-            val, keep, err = child_node.validate_node(
-                raw_val,
-                path + (field_name,),
-                output,
-                active_root,
-                all_errors,
-                context,
-                partial=partial,
-            )
-            if keep:
-                output[field_name] = val
-            else:
-                output.pop(field_name, None)
-            if err:
-                node_errors[field_name] = err
+        self._validate_fields(
+            raw_mapping,
+            output,
+            path,
+            active_root,
+            all_errors,
+            node_errors,
+            context,
+            partial=partial,
+            _state=_state,
+        )
 
         self._apply_unknown_policy(
-            unknown_data, output, path, active_root, all_errors, node_errors, context
+            unknown_data,
+            output,
+            path,
+            active_root,
+            all_errors,
+            node_errors,
+            context,
+            _state=_state,
         )
 
         post_errors: list[str] = list(pre_errors)
@@ -828,9 +974,21 @@ class ObjectNode(SchemaNode):
             all_errors=all_errors,
             context=context,
             child_errors=node_errors,
+            _state=_state,
         )
         if _run_pipeline(self.core_validators, post_ctx):
             _run_pipeline(self.after_validators, post_ctx)
+
+        if self.junk_validators:
+            self._run_junk_validators(
+                output,
+                path,
+                active_root,
+                all_errors,
+                node_errors,
+                context,
+                _state=_state,
+            )
 
         if post_errors:
             node_errors.setdefault("__after", []).extend(post_errors)
@@ -849,6 +1007,8 @@ class ObjectNode(SchemaNode):
         all_errors: dict[str, Any],
         node_errors: dict[str, Any],
         context: Context,
+        *,
+        _state: _RunState | None = None,
     ) -> None:
         extras_val = unknown_data if unknown_data else missing
         extras_errors: list[str] = []
@@ -860,6 +1020,7 @@ class ObjectNode(SchemaNode):
             errors=extras_errors,
             all_errors=all_errors,
             context=context,
+            _state=_state,
         )
         if extras_val is not missing:
             output["__extras"] = extras_val
@@ -871,6 +1032,37 @@ class ObjectNode(SchemaNode):
         if extras_errors:
             node_errors["__extras"] = extras_errors
 
+    def _run_junk_validators(
+        self,
+        output: dict[str, Any],
+        path: FieldPath,
+        root: dict[str, Any],
+        all_errors: dict[str, Any],
+        node_errors: dict[str, Any],
+        context: Context,
+        *,
+        _state: _RunState | None = None,
+    ) -> None:
+        junk_val = output.get("__junk", missing)
+        junk_errors: list[str] = []
+        junk_ctx = FieldContext(
+            path=path + ("__junk",),
+            value=junk_val,
+            parent=output,
+            root=root,
+            errors=junk_errors,
+            all_errors=all_errors,
+            context=context,
+            _state=_state,
+        )
+        _run_pipeline(self.junk_validators, junk_ctx)
+        if junk_ctx.dropped or junk_ctx.value is missing:
+            output.pop("__junk", None)
+        else:
+            output["__junk"] = junk_ctx.value
+        if junk_errors:
+            node_errors["__junk"] = junk_errors
+
     def _apply_unknown_policy(
         self,
         unknown_data: dict[str, Any],
@@ -880,10 +1072,19 @@ class ObjectNode(SchemaNode):
         all_errors: dict[str, Any],
         node_errors: dict[str, Any],
         context: Context,
+        *,
+        _state: _RunState | None = None,
     ) -> None:
         if self.extras_validators:
             self._run_extras_validators(
-                unknown_data, output, path, root, all_errors, node_errors, context
+                unknown_data,
+                output,
+                path,
+                root,
+                all_errors,
+                node_errors,
+                context,
+                _state=_state,
             )
             return
 
@@ -921,6 +1122,7 @@ class ListNode(SchemaNode):
         context: Context,
         *,
         partial: bool = False,
+        _state: _RunState | None = None,
     ) -> tuple[Any, bool, Any]:
         check_ctx = self._make_check_ctx(value, path, parent, root, all_errors, context)
         if self._is_ignored(check_ctx):
@@ -951,6 +1153,7 @@ class ListNode(SchemaNode):
             errors=pre_errors,
             all_errors=all_errors,
             context=context,
+            _state=_state,
         )
         if not _run_pipeline(self.before_validators, pre_ctx):
             return pre_ctx.value, not pre_ctx.dropped, pre_errors
@@ -971,6 +1174,7 @@ class ListNode(SchemaNode):
             pre_errors,
             context,
             partial=partial,
+            _state=_state,
         )
 
     @staticmethod
@@ -1000,11 +1204,14 @@ class ListNode(SchemaNode):
         context: Context,
         *,
         partial: bool,
+        _state: _RunState | None = None,
     ) -> tuple[Any, bool, Any]:
         validated: list[Any] = []
+        kept: list[Any] = []
         item_errors: list[Any] = []
         has_item_error = False
         is_object_list = isinstance(self.item, ObjectNode)
+        drop_empty = bool(self.metadata.get("drop_empty_items"))
         if path:
             _write_path(root, path, validated)
 
@@ -1017,14 +1224,14 @@ class ListNode(SchemaNode):
                 all_errors,
                 context,
                 partial=partial,
+                _state=_state,
             )
-            if keep:
-                if idx < len(validated):
-                    validated[idx] = val
-                else:
-                    validated.append(val)
             if self._record_item_error(item_errors, err, is_object_list=is_object_list):
                 has_item_error = True
+            if keep and not (drop_empty and is_object_list and val == {}):
+                kept.append(val)
+
+        validated[:] = kept
 
         post_errors: list[str] = list(pre_errors)
         post_ctx = FieldContext(
@@ -1035,6 +1242,7 @@ class ListNode(SchemaNode):
             errors=post_errors,
             all_errors=all_errors,
             context=context,
+            _state=_state,
         )
         if _run_pipeline(self.core_validators, post_ctx):
             _run_pipeline(self.after_validators, post_ctx)
@@ -1053,8 +1261,12 @@ def validate_tree(
     partial: bool = False,
 ) -> tuple[DataDict, ErrorDict]:
     """Validate ``data`` against ``root_node`` into ``(data_dict, error_dict)``."""
-    ctx: Context = Context(context or {}, schema_keys=list(root_node.fields.keys()))
+    schema_keys = root_node.metadata.get("navl_schema_keys") or list(
+        root_node.fields.keys()
+    )
+    ctx: Context = Context(context or {}, schema_keys=list(schema_keys))
     all_errors: dict[str, Any] = {}
+    state = _RunState(root_schema=root_node)
     validated, _keep, raw_errors = root_node.validate_node(
         data,
         (),
@@ -1063,6 +1275,7 @@ def validate_tree(
         all_errors,
         ctx,
         partial=partial,
+        _state=state,
     )
     cleaned_errors = _clean_errors(raw_errors)
     result_data = validated if isinstance(validated, dict) else {}

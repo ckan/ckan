@@ -1,14 +1,13 @@
 # encoding: utf-8
 from __future__ import annotations
 
-import copy
 import json
 from typing import (Any, Callable, Iterable, Optional,
                     Sequence, Union)
 
 from ckan.common import _
 from ckan.types import (
-    Context, FlattenDataDict, FlattenErrorDict, FlattenKey, Schema)
+    Context, FlattenDataDict, FlattenErrorDict, FlattenKey)
 
 
 class Missing(object):
@@ -38,10 +37,6 @@ class Missing(object):
 
 
 missing = Missing()
-
-
-class State(object):
-    pass
 
 
 class DictizationError(Exception):
@@ -87,149 +82,6 @@ def flattened_order_key(key: Sequence[Any]) -> FlattenKey:
     return tuple([len(key)] + list(key))
 
 
-def flatten_schema(schema: dict[str, Any],
-                   flattened: Optional[dict[FlattenKey, Any]] = None,
-                   key: Optional[list[Any]] = None
-                   ) -> dict[FlattenKey, Any]:
-    '''convert schema into flat dict, where the keys become tuples
-
-    e.g.
-    {
-      "toplevel": [validators],
-      "parent": {
-        "child1": [validators],
-        "child2": [validators],
-        }
-    }
-    becomes:
-    {
-      ('toplevel',): [validators],
-      ('parent', 'child1'): [validators],
-      ('parent', 'child2'): [validators],
-    }
-    See also: test_flatten_schema()
-    '''
-    flattened = flattened or {}
-    old_key = key or []
-
-    for k, value in schema.items():
-        new_key = old_key + [k]
-
-        if isinstance(value, dict):
-            flattened = flatten_schema(value, flattened, new_key)
-        else:
-            flattened[tuple(new_key)] = value
-
-    return flattened
-
-
-def get_all_key_combinations(data: dict[FlattenKey, Any],
-                             flattened_schema: dict[FlattenKey, Any]
-                             ) -> set[FlattenKey]:
-    '''Compare the schema against the given data and get all valid tuples that
-    match the schema ignoring the last value in the tuple.
-
-    '''
-    schema_prefixes = {key[:-1] for key in flattened_schema}
-    combinations: set[FlattenKey] = set([()])
-
-    for key in sorted(data.keys(), key=flattened_order_key):
-        # make sure the tuple key is a valid one in the schema
-        key_prefix = key[:-1:2]
-        if key_prefix not in schema_prefixes:
-            continue
-        # make sure the parent key exists, this is assured by sorting the keys
-        # first
-        if tuple(tuple(key[:-3])) not in combinations:
-            continue
-        combinations.add(tuple(key[:-1]))
-
-    return combinations
-
-
-def make_full_schema(
-        data: dict[FlattenKey, Any], schema: dict[str, Any]
-) -> dict[FlattenKey, Any]:
-    '''make schema by getting all valid combinations and making sure that all
-    keys are available'''
-
-    flattened_schema = flatten_schema(schema)
-
-    key_combinations = get_all_key_combinations(data, flattened_schema)
-
-    full_schema: dict[FlattenKey, Any] = {}
-
-    for combination in key_combinations:
-        sub_schema = schema
-        for key in combination[::2]:
-            sub_schema = sub_schema[key]
-
-        for key, value in sub_schema.items():
-            if isinstance(value, list):
-                full_schema[combination + (key,)] = value
-
-    return full_schema
-
-
-def augment_data(
-        data: FlattenDataDict, schema: Schema) -> FlattenDataDict:
-    '''Takes 'flattened' data, compares it with the schema, and returns it with
-    any problems marked, as follows:
-
-    * keys in the data not in the schema are moved into a list under new key
-      ('__junk')
-    * keys in the schema but not data are added as keys with value 'missing'
-
-    '''
-    flattened_schema = flatten_schema(schema)
-    key_combinations = get_all_key_combinations(data, flattened_schema)
-
-    full_schema = make_full_schema(data, schema)
-
-    new_data = copy.copy(data)
-
-    keys_to_remove: list[FlattenKey] = []
-    junk = {}
-    extras_keys: FlattenDataDict = {}
-    # fill junk and extras
-    for key, value in new_data.items():
-        if key in full_schema:
-            continue
-
-        # check if any thing naughty is placed against subschemas
-        initial_tuple = key[::2]
-        if initial_tuple in [initial_key[:len(initial_tuple)]
-                             for initial_key in flattened_schema]:
-            if data[key] != []:
-                raise DataError('Only lists of dicts can be placed against '
-                                'subschema %s, not %s' %
-                                (key, type(data[key])))
-        if key[:-1] in key_combinations:
-            extras_key = key[:-1] + ('__extras',)
-            extras = extras_keys.get(extras_key, {})
-            extras[key[-1]] = value
-            extras_keys[extras_key] = extras
-        else:
-            junk[key] = value
-        keys_to_remove.append(key)
-
-    if junk:
-        new_data[("__junk",)] = junk
-    for extra_key in extras_keys:
-        new_data[extra_key] = extras_keys[extra_key]
-
-    for key in keys_to_remove:
-        new_data.pop(key)
-
-    # add missing
-
-    for key, value in full_schema.items():
-        if key not in new_data and not key[-1].startswith("__"):
-            new_data[key] = missing
-
-    return new_data
-
-
 def convert(converter: Callable[..., Any], key: FlattenKey,
             converted_data: FlattenDataDict,
             errors: FlattenErrorDict, context: Context
@@ -261,131 +113,20 @@ def convert(converter: Callable[..., Any], key: FlattenKey,
         return
 
 
-def _remove_blank_keys(schema: dict[str, Any]):
-
-    for key, value in list(schema.items()):
-        if isinstance(value[0], dict):
-            for item in value:
-                _remove_blank_keys(item)
-            if not any(value):
-                schema.pop(key)
-
-    return schema
-
-
 def validate(
     data: dict[str, Any],
     schema: Any,
     context: Optional[Context] = None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     '''Validate an unflattened nested dict against a schema.'''
-    # avoid circular import
     from ckan.logic.validation import ValidationSchema, adapt_schema
-    context = context or {}
 
-    # TODO: also adapt dict schemas and remove the code after this conditional
-    # block
-    if not isinstance(schema, dict):
-        validation_schema = (
-            schema
-            if isinstance(schema, ValidationSchema)
-            else adapt_schema(schema)
-        )
-        return validation_schema.validate(data, context)
-
-    # store any empty lists in the data as they will get stripped out by
-    # the _validate function. We do this so we can differentiate between
-    # empty fields and missing fields when doing partial updates.
-    empty_lists = [key for key, value in data.items() if value == []]
-
-    # create a copy of the context which also includes the schema keys so
-    # they can be used by the validators
-    validators_context = Context(context, schema_keys=list(schema.keys()))
-
-    flattened = flatten_dict(data, schema=schema)
-    flat_data, errors = _validate(flattened, schema, validators_context)
-    converted_data = unflatten(flat_data)
-
-    # repopulate the empty lists
-    for key in empty_lists:
-        if key not in converted_data:
-            converted_data[key] = []
-
-    errors_unflattened = unflatten(errors)
-
-    # remove validators that passed
-    dicts_to_process = [errors_unflattened]
-    while dicts_to_process:
-        dict_to_process = dicts_to_process.pop()
-        dict_to_process_copy = copy.copy(dict_to_process)
-        for key, value in dict_to_process_copy.items():
-            if not value:
-                dict_to_process.pop(key)
-                continue
-            if isinstance(value[0], dict):
-                dicts_to_process.extend(value)
-
-    _remove_blank_keys(errors_unflattened)
-
-    return converted_data, errors_unflattened
-
-
-def _validate(
-        data: FlattenDataDict, schema: Schema,
-        context: Context) -> tuple[FlattenDataDict, FlattenErrorDict]:
-    '''validate a flattened dict against a schema'''
-    converted_data = augment_data(data, schema)
-    full_schema = make_full_schema(data, schema)
-
-    errors: FlattenErrorDict = dict(
-        (key, []) for key in full_schema)
-
-    # before run
-    for key in sorted(full_schema, key=flattened_order_key):
-        if key[-1] == '__before':
-            for converter in full_schema[key]:
-                try:
-                    convert(converter, key, converted_data, errors, context)
-                except StopOnError:
-                    break
-
-    # main run
-    for key in sorted(full_schema, key=flattened_order_key):
-        if not key[-1].startswith('__'):
-            for converter in full_schema[key]:
-                try:
-                    convert(converter, key, converted_data, errors, context)
-                except StopOnError:
-                    break
-
-    # extras run
-    for key in sorted(full_schema, key=flattened_order_key):
-        if key[-1] == '__extras':
-            for converter in full_schema[key]:
-                try:
-                    convert(converter, key, converted_data, errors, context)
-                except StopOnError:
-                    break
-
-    # after run
-    for key in reversed(sorted(full_schema, key=flattened_order_key)):
-        if key[-1] == '__after':
-            for converter in full_schema[key]:
-                try:
-                    convert(converter, key, converted_data, errors, context)
-                except StopOnError:
-                    break
-
-    # junk
-    if ('__junk',) in full_schema:
-        for converter in full_schema[('__junk',)]:
-            try:
-                convert(converter, ('__junk',), converted_data, errors,
-                        context)
-            except StopOnError:
-                break
-
-    return converted_data, errors
+    validation_schema = (
+        schema
+        if isinstance(schema, ValidationSchema)
+        else adapt_schema(schema)
+    )
+    return validation_schema.validate(data, context or {})
 
 
 def flatten_list(data: list[Union[dict[str, Any], Any]],

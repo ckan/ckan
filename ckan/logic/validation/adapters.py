@@ -6,9 +6,78 @@ from typing import Any
 
 import ckan.lib.navl.validators as navl_validators
 import ckan.plugins as p
+from ckan.lib.navl.dictization_functions import DataError
 
-from .nodes import FieldNode, ListNode, ObjectNode, SchemaNode, ValidatorSpec
+from .nodes import (
+    FieldContext,
+    FieldNode,
+    ListNode,
+    ObjectNode,
+    SchemaNode,
+    ValidatorSpec,
+    _run_pipeline,
+    is_tree_validator,
+    missing,
+    tree_validator,
+)
 from .schema import ValidationSchema
+
+
+def _wrap_navl_hook(
+    validators: list[ValidatorSpec],
+    hook_name: str,
+    known_fields: set[str],
+) -> ValidatorSpec:
+    @tree_validator
+    def _navl_hook(field_ctx: FieldContext) -> Any:
+        hook_errors: list[str] = []
+        is_dict = isinstance(field_ctx.value, dict)
+        if hook_name == "__before" and is_dict:
+            extras = {
+                k: field_ctx.value.pop(k)
+                for k in list(field_ctx.value.keys())
+                if k not in known_fields and not k.startswith("__")
+            }
+            if extras:
+                field_ctx.value["__extras"] = extras
+
+        hook_val = field_ctx.value.get(hook_name, missing) if is_dict else missing
+        hook_ctx = FieldContext(
+            path=field_ctx.path + (hook_name,),
+            value=hook_val,
+            parent=field_ctx.value if is_dict else field_ctx.parent,
+            root=field_ctx.root,
+            errors=hook_errors,
+            all_errors=field_ctx.all_errors,
+            context=field_ctx.context,
+            child_errors=field_ctx.child_errors,
+            _state=field_ctx._state,
+        )
+        _run_pipeline(validators, hook_ctx)
+        if hook_name == "__before" and is_dict:
+            remaining_extras = field_ctx.value.pop("__extras", None)
+            if isinstance(remaining_extras, dict):
+                for k, v in remaining_extras.items():
+                    field_ctx.value.setdefault(k, v)
+        if hook_errors:
+            field_ctx.errors.extend(hook_errors)
+        return field_ctx.value
+
+    return _navl_hook
+
+
+@tree_validator
+def _navl_require_list_of_dicts(field_ctx: FieldContext) -> Any:
+    val = field_ctx.value
+    if not isinstance(val, list):
+        raise DataError(
+            f"Only lists of dicts can be placed against subschema "
+            f"{field_ctx.path}, not {type(val)}"
+        )
+    for item in val:
+        if not isinstance(item, dict):
+            raise DataError("Values in lists need to be dicts")
+    return val
 
 
 class SchemaAdapterError(TypeError):
@@ -73,12 +142,30 @@ class NavlAdapter(SchemaAdapter):
         )
 
     def _adapt_dict(self, raw_dict: Mapping[str, Any]) -> ObjectNode:
-        obj = ObjectNode(unknown="collect")
+        obj = ObjectNode(
+            unknown="collect",
+            metadata={"navl_schema_keys": list(raw_dict.keys())},
+        )
+        known_fields = {
+            k for k in raw_dict if not k.startswith("__")
+        }
         for key, spec in raw_dict.items():
             if key == "__before":
-                obj.before_validators.extend(self._as_list(spec))
+                hooks = self._as_list(spec)
+                if all(is_tree_validator(v) for v in hooks):
+                    obj.before_validators.extend(hooks)
+                else:
+                    obj.before_validators.append(
+                        _wrap_navl_hook(hooks, "__before", known_fields)
+                    )
             elif key == "__after":
-                obj.after_validators.extend(self._as_list(spec))
+                hooks = self._as_list(spec)
+                if all(is_tree_validator(v) for v in hooks):
+                    obj.after_validators.extend(hooks)
+                else:
+                    obj.after_validators.append(
+                        _wrap_navl_hook(hooks, "__after", known_fields)
+                    )
             elif key == "__extras":
                 self._apply_extras_spec(obj, self._as_list(spec))
             elif key == "__junk":
@@ -88,6 +175,8 @@ class NavlAdapter(SchemaAdapter):
                 obj.fields[key] = ListNode(
                     item=self._adapt_dict(spec),
                     required=False,
+                    before_validators=[_navl_require_list_of_dicts],
+                    metadata={"drop_empty_items": True},
                 )
             elif isinstance(spec, SchemaNode):
                 obj.fields[key] = spec.clone()
@@ -105,8 +194,6 @@ class NavlAdapter(SchemaAdapter):
             or validators == ["keep_extras"]
         ):
             obj.unknown = "keep"
-        elif validators == [navl_validators.empty] or validators == ["empty"]:
-            obj.unknown = "forbid"
         else:
             obj.unknown = "ignore"
             obj.extras_validators = list(validators)
@@ -126,7 +213,7 @@ class NavlAdapter(SchemaAdapter):
         if first is navl_validators.empty or first == "empty":
             return FieldNode(forbidden=True)
         if first is navl_validators.ignore_missing or first == "ignore_missing":
-            return FieldNode(required=False, core_validators=rest)
+            return FieldNode(required=False, core_validators=items)
         if first is navl_validators.not_missing or first == "not_missing":
             return FieldNode(required=True, core_validators=rest)
         if first is navl_validators.not_empty or first == "not_empty":

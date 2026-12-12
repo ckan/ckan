@@ -1,0 +1,594 @@
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+import ckan.lib.navl.validators as nv
+import ckan.logic as logic
+import ckan.logic.validators as lv
+import ckan.plugins as p
+import ckan.plugins.toolkit as tk
+from ckan.logic.validation import (
+    FieldContext,
+    FieldNode,
+    ListNode,
+    ObjectNode,
+    SchemaAdapter,
+    SchemaAdapterError,
+    UnknownSchema,
+    ValidationSchema,
+    adapt_schema,
+    get_schema,
+    tree_validator,
+)
+
+
+def _strip(value: Any) -> Any:
+    return value.strip() if isinstance(value, str) else value
+
+
+def _no_admin(value: Any) -> Any:
+    if value == "admin":
+        raise tk.Invalid("Reserved value")
+    return value
+
+
+def _needs_context_prefix(value: Any, context: dict[str, Any]) -> Any:
+    prefix = context.get("prefix", "")
+    return f"{prefix}{value}"
+
+
+class TestTreeIR:
+    def test_direct_nested_object_and_scalar_list(self):
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "title": FieldNode(required=True, core_validators=[_strip]),
+                    "address": ObjectNode(
+                        required=True,
+                        fields={
+                            "city": FieldNode(required=True),
+                            "zip": FieldNode(
+                                required=False, default="00000", has_default=True
+                            ),
+                        },
+                    ),
+                    "tags": ListNode(
+                        item=FieldNode(core_validators=[_strip]),
+                        required=False,
+                    ),
+                }
+            )
+        )
+
+        data, errors = schema.validate(
+            {
+                "title": "  Demo  ",
+                "address": {"city": "Kyiv"},
+                "tags": ["  open ", " data"],
+            }
+        )
+        assert errors == {}
+        assert data == {
+            "title": "Demo",
+            "address": {"city": "Kyiv", "zip": "00000"},
+            "tags": ["open", "data"],
+        }
+
+    def test_nested_object_errors_and_nullable(self):
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "address": ObjectNode(
+                        nullable=True,
+                        fields={"city": FieldNode(required=True)},
+                    )
+                }
+            )
+        )
+        data, errors = schema.validate({"address": None})
+        assert errors == {}
+        assert data == {"address": None}
+
+        _, errors = schema.validate({"address": {}})
+        assert errors == {"address": {"city": ["Missing value"]}}
+
+        _, errors = schema.validate({"address": "not-a-dict"})
+        assert errors == {"address": ["Must be a dictionary"]}
+
+    def test_partial_validation_skips_required_and_defaults(self):
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "name": FieldNode(required=True),
+                    "role": FieldNode(has_default=True, default="member"),
+                    "email": FieldNode(core_validators=[_strip]),
+                }
+            )
+        )
+
+        data, errors = schema.validate({"email": " a@b.com "}, partial=True)
+        assert errors == {}
+        assert data == {"email": "a@b.com"}
+
+    def test_unknown_policies(self):
+        base = ValidationSchema(ObjectNode(fields={"a": FieldNode()}))
+
+        data, errors = base.clone().set_unknown("ignore").validate({"a": 1, "b": 2})
+        assert errors == {}
+        assert data == {"a": 1}
+
+        data, errors = base.clone().set_unknown("keep").validate({"a": 1, "b": 2})
+        assert errors == {}
+        assert data == {"a": 1, "b": 2}
+
+        data, errors = base.clone().set_unknown("collect").validate({"a": 1, "b": 2})
+        assert errors == {}
+        assert data == {"a": 1, "__extras": {"b": 2}}
+
+        _, errors = base.clone().set_unknown("forbid").validate({"a": 1, "b": 2})
+        assert "b" in errors
+
+
+class TestNavlAdapter:
+    def test_classic_dict_and_nested_list_of_dicts_edge_case(self):
+        raw = {
+            "name": [nv.not_empty, nv.unicode_safe],
+            "title": [nv.if_empty_same_as("name"), nv.unicode_safe],
+            "count": [nv.ignore_missing, lv.int_validator],
+            "state": [nv.ignore],
+            "resources": {
+                "url": [nv.not_empty, nv.unicode_safe],
+                "size": [nv.ignore_missing, lv.int_validator],
+            },
+            "__extras": [nv.ignore],
+        }
+        schema = adapt_schema(raw)
+
+        assert isinstance(schema.field("resources").node, ListNode)
+        assert isinstance(schema.field("resources.*").node, ObjectNode)
+
+        data, errors = schema.validate(
+            {
+                "name": "pkg-1",
+                "count": "42",
+                "state": "deleted",
+                "extra_ignored": "bye",
+                "resources": [
+                    {"url": "https://example.org/a.csv", "size": "10"},
+                    {"url": "https://example.org/b.csv"},
+                ],
+            }
+        )
+        assert errors == {}
+        assert data == {
+            "name": "pkg-1",
+            "title": "pkg-1",
+            "count": 42,
+            "resources": [
+                {"url": "https://example.org/a.csv", "size": 10},
+                {"url": "https://example.org/b.csv"},
+            ],
+        }
+
+    def test_navl_nested_list_errors_match_ckan_format(self):
+        schema = adapt_schema(
+            {
+                "resources": {
+                    "url": [nv.not_empty, nv.unicode_safe],
+                }
+            }
+        )
+        _, errors = schema.validate(
+            {
+                "resources": [
+                    {"url": "https://ok.example"},
+                    {"url": ""},
+                ]
+            }
+        )
+        assert errors == {"resources": [{}, {"url": ["Missing value"]}]}
+
+    def test_navl_empty_list_preserved(self):
+        schema = adapt_schema({"resources": {"url": [nv.not_empty]}})
+        data, errors = schema.validate({"resources": []})
+        assert errors == {}
+        assert data == {"resources": []}
+
+    def test_navl_keep_extras_and_string_validators(self):
+        schema = adapt_schema(
+            {
+                "id": ["not_empty", "unicode_safe"],
+                "__extras": ["keep_extras"],
+            }
+        )
+        data, errors = schema.validate({"id": "1", "custom": "kept"})
+        assert errors == {}
+        assert data == {"id": "1", "custom": "kept"}
+
+    def test_navl_empty_forbidden_field(self):
+        schema = adapt_schema({"id": [nv.empty]})
+        data, errors = schema.validate({})
+        assert errors == {}
+        assert data == {}
+
+        _, errors = schema.validate({"id": "not-allowed"})
+        assert "id" in errors
+
+
+class TestTreeAwareValidators:
+    def test_tree_validator_sibling_and_cross_field_error(self):
+        @tree_validator(on_missing=True)
+        def fallback_to_name(field: FieldContext) -> Any:
+            if field.value is tk.missing or not field.value:
+                return field.get_sibling("name")
+            return field.value
+
+        @tree_validator
+        def check_private_requires_org(field: FieldContext) -> Any:
+            if field.value and not field.get_sibling("owner_org", None):
+                field.add_error("Private datasets require an organization")
+            return field.value
+
+        schema = adapt_schema(
+            {
+                "name": [nv.not_empty],
+                "title": [fallback_to_name],
+                "owner_org": [nv.ignore_missing],
+                "private": [nv.ignore_missing, check_private_requires_org],
+            }
+        )
+
+        data, errors = schema.validate({"name": "demo", "private": False})
+        assert errors == {}
+        assert data == {"name": "demo", "title": "demo", "private": False}
+
+        _, errors = schema.validate({"name": "demo", "private": True})
+        assert errors == {"private": ["Private datasets require an organization"]}
+
+    def test_tree_validator_drop_and_root_path_lookup(self):
+        @tree_validator
+        def drop_blank(field: FieldContext) -> Any:
+            if field.value == "":
+                field.drop()
+                return None
+            return field.value
+
+        @tree_validator
+        def check_matches_root_name(field: FieldContext) -> Any:
+            if field.value == field.get_path("name"):
+                field.add_error("Resource name duplicates package name")
+            return field.value
+
+        schema = adapt_schema(
+            {
+                "name": [nv.not_empty],
+                "notes": [nv.ignore_missing, drop_blank],
+                "resources": {"name": [nv.not_empty, check_matches_root_name]},
+            }
+        )
+        data, errors = schema.validate(
+            {
+                "name": "pkg",
+                "notes": "",
+                "resources": [{"name": "res-1"}],
+            }
+        )
+        assert errors == {}
+        assert data == {"name": "pkg", "resources": [{"name": "res-1"}]}
+
+        _, errors = schema.validate({"name": "pkg", "resources": [{"name": "pkg"}]})
+        assert errors == {
+            "resources": [{"name": ["Resource name duplicates package name"]}]
+        }
+
+
+class TestModificationAPI:
+    def test_field_modifications_on_navl_schema(self):
+        schema = adapt_schema(
+            {
+                "name": [nv.not_empty, nv.unicode_safe],
+                "author": [nv.ignore_missing, nv.unicode_safe],
+                "state": [nv.ignore],
+                "resources": {
+                    "url": [nv.not_empty, nv.unicode_safe],
+                },
+            }
+        )
+
+        schema.field("name").prepend(_strip).append(_no_admin)
+        schema.field("author").required()
+        schema.field("state").replace([nv.unicode_safe])
+        schema.field("resources.*.url").prepend(_strip)
+        schema.add_field("resources.format", [nv.unicode_safe], default="CSV")
+        schema.add_field("context_tag", [_needs_context_prefix], required=False)
+
+        data, errors = schema.validate(
+            {
+                "name": "  hello  ",
+                "author": "Alice",
+                "state": "active",
+                "context_tag": "v1",
+                "resources": [{"url": "  https://example.org  "}],
+            },
+            context={"prefix": "tag:"},
+        )
+        assert errors == {}
+        assert data == {
+            "name": "hello",
+            "author": "Alice",
+            "state": "active",
+            "context_tag": "tag:v1",
+            "resources": [{"url": "https://example.org", "format": "CSV"}],
+        }
+
+        _, errors = schema.validate({"name": " admin "})
+        assert errors == {
+            "name": ["Reserved value"],
+            "author": ["Missing value"],
+        }
+
+    def test_replace_leaf_with_direct_nested_object_and_remove(self):
+        schema = adapt_schema(
+            {"meta": [nv.ignore_missing], "obsolete": [nv.ignore_missing]}
+        )
+        schema.field("meta").replace(
+            ObjectNode(fields={"version": FieldNode(required=True)})
+        )
+        schema.remove_field("obsolete")
+
+        assert not schema.has_field("obsolete")
+        data, errors = schema.validate({"meta": {"version": "2.0"}})
+        assert errors == {}
+        assert data == {"meta": {"version": "2.0"}}
+
+        _, errors = schema.validate({"meta": {}})
+        assert errors == {"meta": {"version": ["Missing value"]}}
+
+    def test_conditional_ignore_and_forbid_by_context(self):
+        schema = adapt_schema(
+            {
+                "id": [nv.ignore_missing, nv.unicode_safe],
+                "plugin_data": [nv.ignore_missing],
+                "resources": {"url": [nv.not_empty, nv.unicode_safe]},
+            }
+        )
+        schema.field("id").forbid(lambda fc: not fc.context.get("user_is_admin"))
+        schema.field("plugin_data").ignore(
+            lambda fc: not fc.context.get("user_is_admin")
+        )
+        schema.field("resources").ignore(
+            lambda fc: bool(fc.context.get("strip_resources"))
+        )
+
+        # Non-sysadmin: plugin_data silently ignored, id forbidden if given
+        data, errors = schema.validate(
+            {"plugin_data": {"a": 1}, "resources": [{"url": "https://example.org"}]},
+            context={"user_is_admin": False},
+        )
+        assert errors == {}
+        assert data == {"resources": [{"url": "https://example.org"}]}
+
+        _, errors = schema.validate(
+            {"id": "custom-id"},
+            context={"user_is_admin": False},
+        )
+        assert "id" in errors
+
+        # Sysadmin: both id and plugin_data accepted
+        data, errors = schema.validate(
+            {"id": "custom-id", "plugin_data": {"a": 1}},
+            context={"user_is_admin": True},
+        )
+        assert errors == {}
+        assert data == {"id": "custom-id", "plugin_data": {"a": 1}}
+
+        # Conditional ignore on ListNode
+        data, errors = schema.validate(
+            {"resources": [{"url": "https://example.org"}]},
+            context={"strip_resources": True},
+        )
+        assert errors == {}
+        assert data == {}
+
+    def test_conditional_required_optional_and_nullable(self):
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "private": FieldNode(has_default=True, default=False),
+                    "owner_org": FieldNode(),
+                    "name": FieldNode(required=True),
+                    "meta": ObjectNode(fields={"k": FieldNode(required=True)}),
+                }
+            )
+        )
+        schema.field("owner_org").required(lambda fc: bool(fc.get_sibling("private")))
+        schema.field("name").optional(
+            when=lambda fc: bool(fc.context.get("for_update"))
+        )
+        schema.field("meta").nullable(
+            lambda fc: bool(fc.context.get("allow_null_meta"))
+        )
+
+        data, errors = schema.validate({"name": "pkg", "private": False})
+        assert errors == {}
+        assert data == {"name": "pkg", "private": False}
+
+        _, errors = schema.validate({"name": "pkg", "private": True})
+        assert errors == {"owner_org": ["Missing value"]}
+
+        data, errors = schema.validate({"private": False}, context={"for_update": True})
+        assert errors == {}
+        assert data == {"private": False}
+
+        _, errors = schema.validate({"name": "pkg", "meta": None})
+        assert errors == {"meta": ["Must be a dictionary"]}
+
+        data, errors = schema.validate(
+            {"name": "pkg", "meta": None}, context={"allow_null_meta": True}
+        )
+        assert errors == {}
+        assert data == {"name": "pkg", "private": False, "meta": None}
+
+
+class _CustomSpec:
+    def __init__(self, required_fields: list[str]) -> None:
+        self.required_fields = required_fields
+
+
+class _CustomAdapter(SchemaAdapter):
+    name = "custom_test"
+
+    def can_adapt(self, raw_schema: Any) -> bool:
+        return isinstance(raw_schema, _CustomSpec)
+
+    def to_node(self, raw_schema: Any) -> ObjectNode:
+        return ObjectNode(
+            fields={
+                name: FieldNode(required=True) for name in raw_schema.required_fields
+            }
+        )
+
+
+class _SchemaProviderPlugin(p.SingletonPlugin):
+    p.implements(p.IValidationSchema, inherit=True)
+
+    def get_validation_schema_adapters(self):
+        return (_CustomAdapter(),)
+
+    def get_validation_schemas(self):
+        return {
+            "custom_item": _CustomSpec(["title"]),
+            "package_demo": {
+                "name": [nv.not_empty, nv.unicode_safe],
+                "title": [nv.ignore_missing, nv.unicode_safe],
+            },
+            ("package_demo", "special"): {
+                "name": [nv.not_empty, nv.unicode_safe],
+                "special_code": [nv.not_empty, nv.unicode_safe],
+                "__extras": [nv.ignore],
+            },
+        }
+
+
+class _SchemaModifierPlugin(p.SingletonPlugin):
+    p.implements(p.IValidationSchema, inherit=True)
+
+    def modify_validation_schema(
+        self,
+        name: str,
+        schema: ValidationSchema,
+        variant: str | None = None,
+        context: dict[str, Any] | None = None,
+    ) -> ValidationSchema | None:
+        if name == "custom_item":
+            schema.field("title").prepend(_strip)
+            schema.add_field("added_by_modifier", [nv.unicode_safe], default="yes")
+        elif name == "package_demo":
+            schema.field("name").prepend(_strip)
+            if variant == "special":
+                schema.field("special_code").append(_no_admin)
+        return None
+
+
+class _ConflictingProviderPlugin(p.SingletonPlugin):
+    p.implements(p.IValidationSchema, inherit=True)
+
+    def get_validation_schemas(self):
+        return {"package_demo": {"name": [nv.not_empty]}}
+
+
+class TestIValidationSchemaPlugin:
+    @pytest.mark.provide_plugin("schema_provider", _SchemaProviderPlugin)
+    @pytest.mark.provide_plugin("schema_modifier", _SchemaModifierPlugin)
+    @pytest.mark.ckan_config("ckan.plugins", "schema_provider schema_modifier")
+    @pytest.mark.usefixtures("with_plugins")
+    def test_custom_adapter_and_agnostic_modification(self):
+        schema = get_schema("custom_item")
+        assert schema.source_adapter == "custom_test"
+
+        data, errors = schema.validate({"title": "  Hi  "})
+        assert errors == {}
+        assert data == {"title": "Hi", "added_by_modifier": "yes"}
+
+    @pytest.mark.provide_plugin("schema_provider", _SchemaProviderPlugin)
+    @pytest.mark.provide_plugin("schema_modifier", _SchemaModifierPlugin)
+    @pytest.mark.ckan_config("ckan.plugins", "schema_provider schema_modifier")
+    @pytest.mark.usefixtures("with_plugins")
+    def test_variants_resolution_and_fallback(self):
+        base = get_schema("package_demo")
+        assert base.has_field("title")
+        assert not base.has_field("special_code")
+
+        with pytest.raises(UnknownSchema):
+            get_schema("package_demo", variant="unknown_variant")
+
+        special = get_schema("package_demo", variant="special")
+        assert special.has_field("special_code")
+        _, errors = special.validate({"name": "  ok ", "special_code": "admin"})
+        assert errors == {"special_code": ["Reserved value"]}
+
+        colon_special = get_schema("package_demo:special")
+        data, errors = colon_special.validate(
+            {"name": "  ok ", "special_code": "code-1"}
+        )
+        assert errors == {}
+        assert data == {"name": "ok", "special_code": "code-1"}
+
+    @pytest.mark.provide_plugin("schema_provider", _SchemaProviderPlugin)
+    @pytest.mark.provide_plugin("schema_conflict", _ConflictingProviderPlugin)
+    @pytest.mark.ckan_config("ckan.plugins", "schema_provider schema_conflict")
+    @pytest.mark.usefixtures("with_plugins")
+    def test_duplicate_schema_registration_raises_name_conflict(self):
+        with pytest.raises(logic.NameConflict):
+            get_schema("package_demo")
+
+    def test_core_schema_discovery_and_unknown_schema(self):
+        schema = get_schema("file_show")
+        data, errors = schema.validate({"id": "file-1"})
+        assert errors == {}
+        assert data == {"id": "file-1"}
+
+        _, errors = schema.validate({})
+        assert "id" in errors
+
+        with pytest.raises(UnknownSchema):
+            get_schema("nonexistent_schema_xyz")
+
+    @pytest.mark.provide_plugin("schema_provider", _SchemaProviderPlugin)
+    @pytest.mark.provide_plugin("schema_modifier", _SchemaModifierPlugin)
+    @pytest.mark.ckan_config("ckan.plugins", "schema_provider schema_modifier")
+    @pytest.mark.usefixtures("with_plugins")
+    def test_validate_decorator_and_navl_validate_integration(self):
+        @logic.validate(
+            "package_demo",
+            variant=lambda ctx, data: data.get("type"),
+        )
+        def demo_action(context: dict[str, Any], data_dict: dict[str, Any]):
+            return data_dict
+
+        res = demo_action({}, {"name": "  demo  ", "title": "Title"})
+        assert res == {"name": "demo", "title": "Title"}
+
+        res = demo_action(
+            {},
+            {"type": "special", "name": "  s ", "special_code": "ok"},
+        )
+        assert res == {"name": "s", "special_code": "ok"}
+
+        with pytest.raises(logic.ValidationError) as exc_info:
+            demo_action(
+                {},
+                {"type": "special", "name": "s", "special_code": "admin"},
+            )
+        assert exc_info.value.error_dict == {"special_code": ["Reserved value"]}
+
+        schema = get_schema("custom_item")
+        data, errors = tk.navl_validate({"title": "  hello "}, schema)
+        assert errors == {}
+        assert data == {"title": "hello", "added_by_modifier": "yes"}
+
+    def test_unregistered_object_raises_adapter_error(self):
+        with pytest.raises(SchemaAdapterError):
+            adapt_schema(object())

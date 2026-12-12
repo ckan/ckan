@@ -13,14 +13,8 @@ from ckan.lib.navl.dictization_functions import (
     filter_glob_match,
     update_merge_dict,
     update_merge_string_key,
-    flatten_schema,
-    get_all_key_combinations,
-    make_full_schema,
     flatten_dict,
     unflatten,
-    missing,
-    augment_data,
-    _validate,
 )
 
 from ckan.lib.navl.validators import (
@@ -32,12 +26,6 @@ from ckan.lib.navl.validators import (
     convert_int,
     ignore,
 )
-
-
-def identity_converter(key, data, errors, context):
-    """This validator removes `__`-fields and leaves everything else.
-    """
-    return
 
 
 class TestValidate(object):
@@ -328,169 +316,7 @@ class TestMergeStringKey(object):
         assert de.value.error == "Expected dict for a__0"
 
 
-schema = {
-    "__after": [identity_converter],
-    "__extra": [identity_converter],
-    "__junk": [identity_converter],
-    "0": [identity_converter],
-    "1": [identity_converter],
-    "2": {
-        "__before": [identity_converter],
-        "__after": [identity_converter],
-        "20": [identity_converter],
-        "22": [identity_converter],
-        "21": {"210": [identity_converter]},
-    },
-    "3": {"30": [identity_converter]},
-}
-
-data = {
-    ("0",): "0 value",
-    # key 1 missing
-    ("2", 0, "20"): "20 value 0",
-    # key 2,22 missing
-    ("2", 0, "21", 0, "210"): "210 value 0,0",
-    # key 3 missing subdict
-    ("2", 1, "20"): "20 value 1",
-    ("2", 1, "22"): "22 value 1",
-    ("2", 1, "21", 0, "210"): "210 value 1,0",
-    ("2", 1, "21", 1, "210"): "210 value 1,1",
-    ("2", 1, "21", 3, "210"): "210 value 1,3",  # out of order sequence
-    ("4", 1, "30"): "30 value 1",  # junk key as no 4 and no subdict
-    ("4",): "4 value",  # extra key 4
-    #    ("2", 2, "21", 0, "210"): "210 value 2,0" #junk key as it does not have a parent
-}
-
-
 class TestDictization:
-    def test_flatten_schema(self):
-
-        flattened_schema = flatten_schema(schema)
-
-        assert flattened_schema == {
-            ("0",): [identity_converter],
-            ("1",): [identity_converter],
-            ("2", "20"): [identity_converter],
-            ("2", "__after"): [identity_converter],
-            ("2", "__before"): [identity_converter],
-            ("2", "21", "210"): [identity_converter],
-            ("2", "22"): [identity_converter],
-            ("3", "30"): [identity_converter],
-            ("__after",): [identity_converter],
-            ("__extra",): [identity_converter],
-            ("__junk",): [identity_converter],
-        }
-
-    def test_get_key_combination(self):
-
-        flattened_schema = flatten_schema(schema)
-        assert get_all_key_combinations(data, flattened_schema) == set(
-            [
-                (),
-                ("2", 0),
-                ("2", 1),
-                ("2", 1, "21", 0),
-                ("2", 0, "21", 0),
-                ("2", 1, "21", 1),
-                ("2", 1, "21", 3),
-            ]
-        ), get_all_key_combinations(data, flattened_schema)
-
-        # state = {}
-        # make_flattened_schema(data, schema, state)
-
-    def test_make_full_schema(self):
-
-        full_schema = make_full_schema(data, schema)
-
-        assert set(full_schema.keys()) - set(data.keys()) == set(
-            [
-                ("2", 1, "__before"),
-                ("2", 0, "__after"),
-                ("2", 0, "22"),
-                ("1",),
-                ("2", 1, "__after"),
-                ("2", 0, "__before"),
-                ("__after",),
-                ("__extra",),
-                ("__junk",),
-            ]
-        )
-
-        assert set(data.keys()) - set(full_schema.keys()) == set(
-            [("4",), ("4", 1, "30")]
-        )
-
-    def test_augment_junk_and_extras(self):
-
-        assert augment_data(data, schema) == {
-            ("__junk",): {("4", 1, "30"): "30 value 1"},
-            ("0",): "0 value",
-            ("1",): missing,
-            ("2", 0, "20"): "20 value 0",
-            ("2", 0, "21", 0, "210"): "210 value 0,0",
-            ("2", 0, "22"): missing,
-            ("2", 1, "20"): "20 value 1",
-            ("2", 1, "21", 0, "210"): "210 value 1,0",
-            ("2", 1, "21", 1, "210"): "210 value 1,1",
-            ("2", 1, "21", 3, "210"): "210 value 1,3",
-            ("2", 1, "22"): "22 value 1",
-            ("__extras",): {"4": "4 value"},
-        }
-
-    def test_identity_validation(self):
-
-        converted_data, errors = validate_flattened(data, schema)
-
-        assert not errors
-
-        assert sorted(converted_data) == sorted(
-            {
-                ("__junk",): {
-                    ("2", 2, "21", 0, "210"): "210 value 2,0",
-                    ("4", 1, "30"): "30 value 1",
-                },
-                ("0",): "0 value",
-                ("1",): missing,
-                ("2", 0, "20"): "20 value 0",
-                ("2", 0, "21", 0, "210"): "210 value 0,0",
-                ("2", 0, "22"): missing,
-                ("2", 1, "20"): "20 value 1",
-                ("2", 1, "21", 0, "210"): "210 value 1,0",
-                ("2", 1, "21", 1, "210"): "210 value 1,1",
-                ("2", 1, "21", 3, "210"): "210 value 1,3",
-                ("2", 1, "22"): "22 value 1",
-                ("__extras",): {"4": "4 value"},
-            }
-        ), pformat(sorted(converted_data))
-
-    def test_basic_errors(self):
-        schema = {
-            "__junk": [empty],
-            "__extras": [empty],
-            "0": [identity_converter],
-            "1": [not_empty],
-            "2": {
-                "__before": [identity_converter],
-                "__after": [identity_converter],
-                "20": [identity_converter],
-                "22": [identity_converter],
-                "__extras": [empty],
-                "21": {"210": [identity_converter]},
-            },
-            "3": {"30": [identity_converter]},
-        }
-
-        converted_data, errors = validate_flattened(data, schema)
-
-        assert errors == {
-            ("__junk",): [
-                u"The input field [('4', 1, '30')] was not expected."
-            ],
-            ("1",): [u"Missing value"],
-            ("__extras",): [u"The input field __extras was not expected."],
-        }, errors
-
     def test_flatten(self):
 
         data = {
@@ -697,16 +523,3 @@ class TestDictization:
 
         assert isinstance(converted_data["name"], str)
         assert isinstance(converted_data["gender"], str)
-
-
-def validate_flattened(data, schema, context=None):
-
-    context = context or {}
-    assert isinstance(data, dict)
-    converted_data, errors = _validate(data, schema, context)
-
-    for key, value in list(errors.items()):
-        if not value:
-            errors.pop(key)
-
-    return converted_data, errors
