@@ -479,20 +479,29 @@ Unlike classic navl schemas, tree schemas support **direct nested objects** and
 Modifying schemas with ``ValidationSchema`` and ``FieldHandle``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Every :py:class:`~ckan.logic.validation.ValidationSchema` exposes a fluent
-modification API that works identically regardless of whether the schema came
-from a navl dict, a tree definition, Pydantic, Marshmallow, or a custom adapter.
+Every :py:class:`~ckan.logic.validation.ValidationSchema` returned by
+:py:func:`ckan.plugins.toolkit.get_schema` exposes a fluent modification API
+that works identically regardless of whether the schema came from a navl dict,
+a tree definition, or a custom adapter.
 
 **Addressing fields** with :py:meth:`~ckan.logic.validation.ValidationSchema.field`:
 
-* Top-level field: ``schema.field("email")``
-* Direct nested object field: ``schema.field("address.city")``
-* List item (scalar or object): ``schema.field("tags.*")`` or
-  ``schema.field("resources.*.url")`` (also accepts ``"[]"`` or tuple paths
-  ``("resources", "*", "url")``)
-* List-of-dicts shorthand: ``schema.field("resources.url")`` traverses into
-  ``resources``'s item ``ObjectNode`` automatically
-* Existence check: ``schema.has_field("resources.*.format")``
+
+.. list-table::
+   :widths: 30 70
+   :header-rows: 0
+
+   * - Top-level field
+     - ``schema.field("email")``
+   * - Direct nested object field
+     - ``schema.field("address.city")``
+   * - List item (scalar or object)
+     - ``schema.field("resources.*.url")``
+   * - List-of-dicts shorthand
+     - ``schema.field("resources.url")`` traverses into
+       ``resources``'s item ``ObjectNode`` automatically
+   * - Existence check
+     - ``schema.has_field("resources.*.format")``
 
 **Adding validators around existing validation**:
 
@@ -649,7 +658,7 @@ variant selection:
 
    @tk.validate_action_data(
        "report_create",
-       variant=lambda context, data_dict: data_dict.get("visibility"),
+       variant=lambda context, data_dict: "public" if data_dict.get("visibility") == "public" else None,
    )
    def report_create(context, data_dict):
        return data_dict
@@ -672,13 +681,13 @@ in plugin order:
 
 .. code-block:: python
 
+   from typing_extensions import override
    from ckan.logic.validation import ValidationSchema
    import ckan.plugins as p
    import ckan.plugins.toolkit as tk
 
-   class MyModifierPlugin(p.SingletonPlugin):
-       p.implements(p.IValidationSchema, inherit=True)
-
+   class MyModifierPlugin(p.IValidationSchema, p.SingletonPlugin):
+       @override
        def modify_validation_schema(
            self,
            name: str,
@@ -698,8 +707,6 @@ in plugin order:
            # Modify a whole family of schemas at once
            if name.startswith("file_") and schema.has_field("name"):
                schema.field("name").append(disallow_reserved_filenames)
-
-           return None
 
 
 Mixing validator types and schema libraries
@@ -733,11 +740,11 @@ Mixing CKAN validators with Pydantic or Marshmallow
 
 CKAN core includes only :py:class:`~ckan.logic.validation.NavlAdapter`.
 Adapters for external libraries are provided by plugins (for example the
-``pydantic_schema`` and ``marshmallow_schema`` plugins under ``ckanext/``).
+``example_pydantic_schema`` and ``example_marshmallow_schema`` plugins under ``ckanext/``).
 
 Once an adapter plugin is enabled, one plugin can register a Pydantic or
 Marshmallow schema while another plugin modifies it using standard CKAN
-validators — without even importing Pydantic or Marshmallow:
+validators, without even importing Pydantic or Marshmallow:
 
 .. code-block:: python
 
@@ -808,44 +815,6 @@ implementing :py:class:`~ckan.logic.validation.SchemaAdapter` and registering
 it via
 :py:meth:`~ckan.plugins.interfaces.IValidationSchema.get_validation_schema_adapters`.
 
-Adapter contract
-~~~~~~~~~~~~~~~~
-
-A :py:class:`~ckan.logic.validation.SchemaAdapter` subclass defines:
-
-``name: str``
-   Short identifier stored on ``ValidationSchema.source_adapter`` (for example
-   ``"dataclass"``, ``"pydantic"``, ``"marshmallow"``).
-
-``can_adapt(raw_schema) -> bool``
-   Returns ``True`` if the adapter can convert a **top-level** schema object
-   into an :py:class:`~ckan.logic.validation.ObjectNode`. Avoid returning
-   ``True`` for plain callable factory functions, because ``get_schema()``
-   checks ``can_adapt()`` before calling schema factory functions.
-
-``can_adapt_field(raw_field) -> bool``
-   Optional override (defaults to ``self.can_adapt(raw_field)``) for field-level
-   objects passed to ``add_field()``, ``replace()``, or ``adapt_node()`` (for
-   example ``marshmallow.fields.Field`` or ``pydantic.TypeAdapter``).
-
-``to_node(raw_schema) -> SchemaNode``
-   Converts ``raw_schema`` into a tree of ``ObjectNode``, ``ListNode``, and
-   ``FieldNode`` instances. Wrap library-specific field validation in
-   ``@tree_validator`` functions that record errors via
-   ``field_ctx.add_error(...)`` and assign converted values to
-   ``field_ctx.value``. Raise
-   :py:exc:`~ckan.logic.validation.SchemaAdapterError` if given an unsupported
-   object.
-
-``to_schema(raw_schema) -> ValidationSchema``
-   Provided by the base class: calls ``to_node()``, verifies the result is an
-   ``ObjectNode``, and returns
-   ``ValidationSchema(root=node, source_adapter=self.name)``.
-
-Plugin-provided adapters are queried **before** the built-in
-:py:class:`~ckan.logic.validation.NavlAdapter`, so extensions can support new
-types or even override default adaptation behavior.
-
 Complete custom adapter example (Python ``dataclasses``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -855,48 +824,77 @@ Complete custom adapter example (Python ``dataclasses``)
 
    import dataclasses
    from typing import Any, get_args, get_origin, get_type_hints
+   from typing_extensions import override
 
    import ckan.logic.validation as v
    import ckan.plugins as p
 
 
-   def _make_type_validator(expected_type: Any):
-       @v.tree_validator
-       def _check_type(field_ctx: v.FieldContext) -> Any:
-           if expected_type is Any:
-               return field_ctx.value
-           try:
-               converted = expected_type(field_ctx.value)
-           except (TypeError, ValueError):
-               field_ctx.add_error(
-                   f"Expected {getattr(expected_type, '__name__', expected_type)}"
-               )
-               return None
-           field_ctx.value = converted
-           return converted
-
-       return _check_type
+   class DataclassSchemaPlugin(p.IValidationSchema, p.SingletonPlugin):
+       @override
+       def get_validation_schema_adapters(self):
+           return [DataclassAdapter()]
 
 
    class DataclassAdapter(v.SchemaAdapter):
+       # define readable name of the adapter for internal use and debugging
        name = "dataclass"
 
        def can_adapt(self, raw_schema: Any) -> bool:
+           # this adapter transforms dataclasses into validation schema,
+           # so it can adapt only dataclass definitions
            return isinstance(raw_schema, type) and dataclasses.is_dataclass(raw_schema)
 
        def to_node(self, raw_schema: Any) -> v.SchemaNode:
+           # report attempt to adapt non-dataclass.
+           # This can happen only if developer deliberately tries to initialize
+           # adapter directly and use it manually.
+           #
+           # The correct way of transforming objects into schema is using
+           # `adapt_schema` helper. It chooses appropriate adapter and never relies
+           # on adapter that non-`can_adapt`. So, the following check is optional and
+           # mainly used for demonstration
            if not self.can_adapt(raw_schema):
                raise v.SchemaAdapterError(
-                   f"DataclassAdapter cannot adapt {type(raw_schema).__name__}"
+                   f"{self.name} cannot adapt {type(raw_schema).__name__}"
                )
 
+           # analyze the dataclass and get list of its fields with corresponding types
            hints = get_type_hints(raw_schema)
+
+           # create a root node of the schema, which is always an ObjectNode.
+           # Inside it, fields can be represented by FieldNode, ListNode or another ObjectNode,
+           # but at the top level there is always an ObjectNode.
+           #
+           # Root node represents the whole validated data structure. Using ObjectNode at top
+           # means we can validate only dictionaries. If you want to validate a dictionary with
+           # a single string field `name`, create an ObjectNode that contains FieldNode `name`.
+           #
+           # If you want to validate a list of resources, create an ObjectNode that contains a
+           # ListNode `resources`, and inside this ListNode you'll put another ObjectNode
+           # with resource schema.
+           #
+           # If you want to validate an `organization` field of package, create an ObjectNode
+           # that contains directly nested ObjectNode `organization`.
+           #
+           # Basically, map validated data structure using rules:
+           # dict -> ObjectNode
+           # list -> ListNode
+           # anything else -> FieldNode
            obj = v.ObjectNode(unknown="ignore")
 
+
            for dc_field in dataclasses.fields(raw_schema):
+               # for every dataclass field, get a type of this field
                ann = hints.get(dc_field.name, Any)
+
+               # then transform type into a node. `str` will transform into FieldNode,
+               # nested dataclass will transform into another ObjectNode.
                node = self._adapt_type(ann)
 
+               # set some validators. If field has default value, it will be applied,
+               # similar to navl's `default(value)`. If field has no default, field is marked
+               # as required, similar to navl's `not_missing`
                if dc_field.default is not dataclasses.MISSING:
                    node.set_optional(default=dc_field.default)
                elif dc_field.default_factory is not dataclasses.MISSING:
@@ -904,23 +902,61 @@ Complete custom adapter example (Python ``dataclasses``)
                else:
                    node.set_required(True)
 
+               # add the configured node into the root object
                obj.fields[dc_field.name] = node
 
+           # this ObjectNode will be eventually wrapped into ValidationSchema and validate data
+           # according to discovered dataclass structure.
            return obj
 
        def _adapt_type(self, ann: Any) -> v.SchemaNode:
+           # transform types of dataclass fields into schema nodes. Nested dataclasses
+           # recursively transformed into ObjectNodes
            if self.can_adapt(ann):
                return self.to_node(ann)
+
+           # transform types like `list[int]` into a ListNode containing nested schema nodes.
+           # Namely, `list[int]` is transformed to `ListNode(FieldNode)`,
+           # while `list[AnotherDataclass]`  is transformed to `ListNode(ObjectNode)`
            if get_origin(ann) is list and len(get_args(ann)) == 1:
                return v.ListNode(item=self._adapt_type(get_args(ann)[0]))
+
+           # anything else is transformed into FieldNode. Here things are not ideal and
+           # may break with subscripted types, like `tuple[int, ...]`. But this is a demo,
+           # so it must not be perfect
            return v.FieldNode(core_validators=[_make_type_validator(ann)])
 
 
-   class DataclassSchemaPlugin(p.SingletonPlugin):
-       p.implements(p.IValidationSchema, inherit=True)
+   def _make_type_validator(expected_type: Any):
+       # make a validator that verifies type of the input. Basically,
+       # if dataclass has `int` field, this function will produce validator
+       # that reports value as invalid if it cannot be transformed into `int`.
+       #
+       # This works only with simple types, that can be converted to themselves,
+       # like `int(0)`, `list([])`, `str("")`. In real world these validators
+       # would require more elaborate handling.
+       @v.tree_validator
+       def _check_type(field_ctx: v.FieldContext) -> Any:
+           # dataclass fields  with Any type accepted as is
+           if expected_type is Any:
+               return field_ctx.value
 
-       def get_validation_schema_adapters(self):
-           return (DataclassAdapter(),)
+           # any other field type will try to wrap the value, i.e `TYPE(VALUE)`.
+           try:
+               converted = expected_type(field_ctx.value)
+           except (TypeError, ValueError):
+               # if value cannot be converted into expected type, report it as invalid
+               field_ctx.add_error(
+                   f"Expected {getattr(expected_type, '__name__', expected_type)}"
+               )
+               return None
+
+           # return converted value to override the original one. Alternatively,
+           # you can mutate field in-place, via `field_ctx.value = converted`
+           return converted
+
+       return _check_type
+
 
 With ``DataclassSchemaPlugin`` enabled, any plugin can register a dataclass in
 ``get_validation_schemas()``, validate dicts with ``tk.get_schema(...)`` or

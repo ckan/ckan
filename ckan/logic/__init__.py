@@ -686,7 +686,7 @@ def validate(
     choose the variant based on the ``type`` field of the data.
     """
     def action_decorator(action: Action) -> Action:
-        from ckan.logic.validation import get_schema_adapters
+        from ckan.logic.validation.adapters import get_schema_adapters
 
         @functools.wraps(action)
         def wrapper(context: Context, data_dict: DataDict):

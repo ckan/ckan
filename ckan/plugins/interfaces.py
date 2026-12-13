@@ -2544,9 +2544,19 @@ class IValidationSchema(Interface):
     schema.
     """
 
-    def get_validation_schemas(self) -> Mapping[SchemaKey, Any]:
+    def get_validation_schemas(self) -> dict[SchemaKey, Any]:
         """Return a mapping of schema names (``(name, variant)`` pairs or
         ``"name:variant"`` strings) to schema definitions or factories.
+
+        Example::
+
+            def get_validation_schemas(self) -> Mapping[SchemaKey, Any]:
+                return {
+                    "user_create": {"name": ["not_empty"]},
+                    "user_create:sysadmin": {"name": [default("sysadmin")]},
+                    ("dataset", None): default_dataset_schema,
+                    ("dataset", "showcase"): showcase_schema,
+                }
         """
         return {}
 
@@ -2557,12 +2567,19 @@ class IValidationSchema(Interface):
         variant: str | None = None,
         context: Context | None = None,
     ) -> ValidationSchema | None:
-        """Modify a validation schema in-place or return a new one."""
-        return None
+        """Modify a validation schema in-place or return a new one.
+
+        Example:
+
+            def modify_validation_schema(self, name, schema, variant, context):
+                if name == "file_create":
+                    schema.field("hash").required()
+                    schema.field("name").replace([default("unnamed file"), "unicode_safe"])
+        """
 
     def get_validation_schema_adapters(self) -> Iterable[SchemaAdapter]:
         """Return custom :py:class:`~ckan.logic.validation.SchemaAdapter`
         instances for adapting external schema libraries (e.g. pydantic,
         marshmallow) into CKAN's canonical tree representation.
         """
-        return ()
+        return []

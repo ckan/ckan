@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from typing import Any
-
-from ckan.types import Context, DataDict, ErrorDict
+from file_keeper import Registry
+from ckan import authz, types, plugins as p
 
 from .nodes import (
     UNSET,
@@ -19,6 +19,12 @@ from .nodes import (
 )
 
 SchemaPath = str | Sequence[str]
+SchemaKey = str | tuple[str, str | None]
+NormalizedKey = tuple[str, str | None]
+
+
+class UnknownSchema(KeyError):
+    """Validation schema cannot be found."""
 
 
 def _split_schema_path(path: SchemaPath) -> list[str]:
@@ -294,9 +300,94 @@ class ValidationSchema:
 
     def validate(
         self,
-        data: DataDict,
-        context: Context | None = None,
+        data: dict[str, Any],
+        context: types.Context | None = None,
         *,
         partial: bool = False,
-    ) -> tuple[DataDict, ErrorDict]:
+    ) -> tuple[dict[str, Any], types.ErrorDict]:
         return validate_tree(self.root, data, context, partial=partial)
+
+
+def get_schema(
+    name: str,
+    variant: str | None = None,
+    context: types.Context | None = None,
+) -> ValidationSchema:
+    """Resolve a named validation schema, optionally for a specific ``variant``.
+
+    After instantiation and adaptation into a ``ValidationSchema``, all plugins
+    implementing ``IValidationSchema.modify_validation_schema()`` are invoked
+    in plugin order.
+    """
+    from .adapters import get_schema_adapters, adapt_schema
+
+    if not schemas:
+        schemas.collect()
+
+    if variant is None:
+        name, variant = _normalize_schema_key(name)
+
+    entry = schemas.get((name, variant))
+    if not entry:
+        raise UnknownSchema(f"Validation schema {name} (variant={variant}) not found")
+
+    if isinstance(entry, ValidationSchema):
+        schema = entry
+
+    elif callable(entry) and all(
+        not adapter.can_adapt(entry) for adapter in get_schema_adapters()
+    ):
+        schema = adapt_schema(entry())
+
+    else:
+        schema = adapt_schema(entry)
+
+    for plugin in p.PluginImplementations(p.IValidationSchema):
+        updated = plugin.modify_validation_schema(
+            name, schema, variant=variant, context=context
+        )
+        if updated is not None:
+            schema = adapt_schema(updated)
+
+    return schema
+
+
+def _normalize_schema_key(key: SchemaKey) -> NormalizedKey:
+    """Transform a schema key into a normalized tuple of (name, variant)."""
+    if isinstance(key, tuple):
+        name, variant = key
+        return (name, variant or None)
+    if ":" in key:
+        name, variant = key.split(":", 1)
+        return (name, variant or None)
+    return (key, None)
+
+
+def collect_schemas() -> dict[SchemaKey, Any]:
+    import ckan.logic.schema as base_schemas
+    import ckan.logic.schema.file as file_schemas
+
+    from ckan.logic import NameConflict
+
+    result = {}
+    for name, fn in authz.get_local_functions(base_schemas):
+        result[(name, None)] = fn
+
+    for name, fn in authz.get_local_functions(file_schemas):
+        result[(name, None)] = fn
+
+    resolved_plugins: dict[NormalizedKey, str] = {}
+    for plugin in p.PluginImplementations(p.IValidationSchema):
+        for raw_key, entry in plugin.get_validation_schemas().items():
+            key = _normalize_schema_key(raw_key)
+            if key in resolved_plugins:
+                raise NameConflict(
+                    f"The validation schema {key!r} is already implemented "
+                    f"in {resolved_plugins[key]!r}"
+                )
+            resolved_plugins[key] = plugin.name
+            result[key] = entry
+    return result
+
+
+schemas = Registry(collector=collect_schemas)

@@ -91,18 +91,42 @@ class SchemaAdapter(ABC):
     """
 
     name: str = ""
+    """Short identifier stored on ``ValidationSchema.source_adapter``"""
 
     @abstractmethod
     def can_adapt(self, raw_schema: Any) -> bool:
-        """Return True if this adapter can convert a top-level ``raw_schema``."""
+        """Return True if this adapter can convert a top-level ``raw_schema``.
+
+        Prefer checking the type of the ``raw_schema`` against expected
+        class. Avoid returning ``True`` for all plain callable factory
+        functions: you can accidetally try to adapt function that produces
+        dictionary with classic navl-schema.
+        """
 
     def can_adapt_field(self, raw_field: Any) -> bool:
-        """Return True if this adapter can convert a field-level spec."""
+        """Return True if this adapter can convert a field-level spec.
+
+        Defaults to ``self.can_adapt(raw_field)``. This method is used for
+        field-level objects passed to ``add_field()``, ``replace()``, or
+        ``adapt_node()``. If current adapter cannot adapt the field, other
+        adapters will be checked. In this way you can mix different field
+        types(marshmallow and pydantic) in the same schema.
+        """
         return self.can_adapt(raw_field)
 
     @abstractmethod
     def to_node(self, raw_schema: Any) -> SchemaNode:
-        """Convert ``raw_schema`` into a Tree IR ``SchemaNode``."""
+        """Convert ``raw_schema`` into a ``SchemaNode``.
+
+        Always convert ``raw_schema`` into a tree of ``ObjectNode``,
+        ``ListNode``, and ``FieldNode`` instances. Wrap library-specific field
+        validation in ``@tree_validator`` functions that record errors via
+        ``field_ctx.add_error(...)`` and assign converted values to
+        ``field_ctx.value``. Raise
+        :py:exc:`~ckan.logic.validation.SchemaAdapterError` if given an
+        unsupported object.
+
+        """
 
     def to_schema(self, raw_schema: Any) -> ValidationSchema:
         """Convert ``raw_schema`` into a top-level ``ValidationSchema``."""
