@@ -3,7 +3,7 @@ from typing import Any, Callable, Iterable, cast
 import ckan.model
 import ckan.plugins as plugins
 from ckan.logic import get_validator
-from ckan.logic.validation import validator_args
+from ckan.lib.validation import validator_args
 from ckan.types import (
     Schema, Validator, ValidatorFactory
 )

@@ -23,7 +23,7 @@ import ckan.logic as logic
 import ckan.authz as authz
 from ckan.lib import files
 from ckan.lib.webassets_tools import webassets_init, register_core_assets
-from ckan.logic.validation import schemas
+from ckan.lib.validation import schemas
 
 from ckan.common import CKANConfig, config, config_declaration
 from ckan.exceptions import CkanConfigurationException

@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from ckan.config.middleware.flask_app import CKANFlask
     from ckan.config.declaration import Declaration, Key
     from ckan.lib.files import Storage
-    from ckan.logic.validation import (
+    from ckan.lib.validation import (
         SchemaAdapter,
         SchemaKey,
         ValidationSchema,
@@ -2539,7 +2539,7 @@ class IValidationSchema(Interface):
     """Allow plugins to register, modify, and adapt validation schemas.
 
     Schemas are normalized into a canonical tree
-    :py:class:`~ckan.logic.validation.ValidationSchema`. This way plugins can
+    :py:class:`~ckan.lib.validation.ValidationSchema`. This way plugins can
     modify fields without knowing which underlying adapter originally built the
     schema.
     """
@@ -2578,7 +2578,7 @@ class IValidationSchema(Interface):
         """
 
     def get_validation_schema_adapters(self) -> Iterable[SchemaAdapter]:
-        """Return custom :py:class:`~ckan.logic.validation.SchemaAdapter`
+        """Return custom :py:class:`~ckan.lib.validation.SchemaAdapter`
         instances for adapting external schema libraries (e.g. pydantic,
         marshmallow) into CKAN's canonical tree representation.
         """

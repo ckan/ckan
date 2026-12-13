@@ -9,7 +9,7 @@ import ckan.logic as logic
 import ckan.logic.validators as lv
 import ckan.plugins as p
 import ckan.plugins.toolkit as tk
-from ckan.logic.validation import (
+from ckan.lib.validation import (
     FieldContext,
     FieldNode,
     ListNode,

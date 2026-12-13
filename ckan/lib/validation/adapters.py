@@ -123,7 +123,7 @@ class SchemaAdapter(ABC):
         validation in ``@tree_validator`` functions that record errors via
         ``field_ctx.add_error(...)`` and assign converted values to
         ``field_ctx.value``. Raise
-        :py:exc:`~ckan.logic.validation.SchemaAdapterError` if given an
+        :py:exc:`~ckan.lib.validation.SchemaAdapterError` if given an
         unsupported object.
 
         """

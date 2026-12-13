@@ -119,7 +119,7 @@ def validate(
     context: Optional[Context] = None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     '''Validate an unflattened nested dict against a schema.'''
-    from ckan.logic.validation import ValidationSchema, adapt_schema
+    from ckan.lib.validation import ValidationSchema, adapt_schema
 
     validation_schema = (
         schema

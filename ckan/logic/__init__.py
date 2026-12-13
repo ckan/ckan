@@ -28,7 +28,7 @@ from ckan.types import (
     ChainedAuthFunction, DataDict, ErrorDict, Context, FlattenDataDict,
     FlattenKey, Schema, Validator, ValidatorFactory
 )
-from ckan.logic.validation import (
+from ckan.lib.validation import (
     UnknownSchema,  # pyright: ignore[reportUnusedImport]  # noqa: F401
     get_schema,
 )
@@ -677,7 +677,7 @@ def validate(
 
     ``schema_func`` can be a registered schema name (resolved via
     :py:func:`get_schema`), a
-    :py:class:`~ckan.logic.validation.ValidationSchema`, a callable returning a
+    :py:class:`~ckan.lib.validation.ValidationSchema`, a callable returning a
     schema, or any object supported by a registered schema adapter.
 
     ``variant`` can be an optional string(e.g., ``None`` for default dataset,
@@ -686,7 +686,7 @@ def validate(
     choose the variant based on the ``type`` field of the data.
     """
     def action_decorator(action: Action) -> Action:
-        from ckan.logic.validation.adapters import get_schema_adapters
+        from ckan.lib.validation.adapters import get_schema_adapters
 
         @functools.wraps(action)
         def wrapper(context: Context, data_dict: DataDict):

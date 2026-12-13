@@ -8,7 +8,7 @@ Validation in CKAN has two goals:
   models
 
 CKAN's validation layer is built around a canonical **tree representation**
-(:py:class:`~ckan.logic.validation.ValidationSchema`). Classic CKAN dictionary
+(:py:class:`~ckan.lib.validation.ValidationSchema`). Classic CKAN dictionary
 schemas, tree-native schemas, and schemas adapted from external libraries (such
 as Pydantic or Marshmallow via plugins) all compile into the same tree of
 nodes. Because of this shared representation, extensions can inspect, extend,
@@ -19,7 +19,7 @@ Quick start
 -----------
 
 Input dictionaries are validated with :py:meth:`ValidationSchema.validate()
-<ckan.logic.validation.ValidationSchema.validate>` or with
+<ckan.lib.validation.ValidationSchema.validate>` or with
 :py:func:`ckan.plugins.toolkit.navl_validate`:
 
 .. code-block:: python
@@ -38,9 +38,9 @@ Input dictionaries are validated with :py:meth:`ValidationSchema.validate()
    assert data == {"name": "alice", "age": 30, "role": "member"}
 
 Both functions accept a dictonary with data that needs validation; validation
-schema represented by a :py:class:`~ckan.logic.validation.ValidationSchema`, a
+schema represented by a :py:class:`~ckan.lib.validation.ValidationSchema`, a
 classic CKAN dictionary schema, or any object supported by a registered
-:py:class:`~ckan.logic.validation.SchemaAdapter`; and optional validation context;
+:py:class:`~ckan.lib.validation.SchemaAdapter`; and optional validation context;
 
 Validation always results in a two-item tuple. If validation succeeds, its
 first item contains the converted values and second item is an empty
@@ -86,13 +86,13 @@ signatures:
 1. **1-argument** value validators: ``fn(value) -> Any``
 2. **2-argument** context-aware validators: ``fn(value, context) -> Any``
 3. **Tree-aware** validators decorated with
-   :py:func:`~ckan.logic.validation.tree_validator`: ``fn(field: FieldContext) -> Any``
+   :py:func:`~ckan.lib.validation.tree_validator`: ``fn(field: FieldContext) -> Any``
 4. **4-argument** legacy navl validators: ``fn(key, data, errors, context) -> None``
 
 .. tip::
 
    Prefer 1-argument or 2-argument functions for simple value checks and
-   conversions, and :py:func:`~ckan.logic.validation.tree_validator` whenever
+   conversions, and :py:func:`~ckan.lib.validation.tree_validator` whenever
    you need cross-field access, nested tree lookups, or fine-grained error
    reporting.
 
@@ -204,7 +204,7 @@ in the current field's pipeline:
 
    .. code-block:: python
 
-      from ckan.logic.validation import FieldContext, tree_validator
+      from ckan.lib.validation import FieldContext, tree_validator
       import ckan.plugins.toolkit as tk
 
       @tree_validator
@@ -215,7 +215,7 @@ in the current field's pipeline:
           return field.value
 
 3. **Record multiple or cross-field errors** via
-   :py:meth:`FieldContext.add_error() <ckan.logic.validation.FieldContext.add_error>`
+   :py:meth:`FieldContext.add_error() <ckan.lib.validation.FieldContext.add_error>`
    (in tree validators) or ``errors[target_key].append(...)`` (in 4-argument
    validators):
 
@@ -268,13 +268,13 @@ validator factories that accept arguments, e.g ``default(0)``:
 
    schema = {"slug": ["not_empty", "lowercase_slug"]}
 
-With :py:func:`~ckan.logic.validation.validator_args` (also available as
+With :py:func:`~ckan.lib.validation.validator_args` (also available as
 ``tk.validator_args``), which injects validators matching the function's
 parameter names:
 
 .. code-block:: python
 
-   from ckan.logic.validation import validator_args
+   from ckan.lib.validation import validator_args
 
    @validator_args
    def my_item_schema(not_empty, lowercase_slug, ignore_missing):
@@ -289,7 +289,7 @@ parameter names:
 Tree-aware validators
 ---------------------
 
-:py:func:`~ckan.logic.validation.tree_validator` is the recommended way to write
+:py:func:`~ckan.lib.validation.tree_validator` is the recommended way to write
 validators that need access to sibling fields, the root payload, field paths,
 cross-field error reporting, or conditional field removal.
 
@@ -297,20 +297,20 @@ Unlike 4-argument navl validators, tree validators operate on CKAN's canonical
 tree rather than flattened tuple dictionaries, so they work identically on:
 
 * Classic navl dictionary schemas
-* Native :py:class:`~ckan.logic.validation.ValidationSchema` trees
+* Native :py:class:`~ckan.lib.validation.ValidationSchema` trees
 * Direct nested dictionaries and lists of scalars
 * Schemas adapted from Pydantic, Marshmallow, or any custom
-  :py:class:`~ckan.logic.validation.SchemaAdapter`
+  :py:class:`~ckan.lib.validation.SchemaAdapter`
 
 Defining a tree validator
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Decorate a function taking a single
-:py:class:`~ckan.logic.validation.FieldContext` argument:
+:py:class:`~ckan.lib.validation.FieldContext` argument:
 
 .. code-block:: python
 
-   from ckan.logic.validation import FieldContext, tree_validator
+   from ckan.lib.validation import FieldContext, tree_validator
    import ckan.plugins.toolkit as tk
 
    @tree_validator
@@ -333,7 +333,7 @@ Examples of ``FieldContext`` helpers:
 
 .. code-block:: python
 
-   from ckan.logic.validation import FieldContext, tree_validator
+   from ckan.lib.validation import FieldContext, tree_validator
    import ckan.plugins.toolkit as tk
 
    @tree_validator
@@ -367,7 +367,7 @@ from a sibling field or from context):
 
 .. code-block:: python
 
-   from ckan.logic.validation import FieldContext, tree_validator
+   from ckan.lib.validation import FieldContext, tree_validator
    import ckan.plugins.toolkit as tk
 
    @tree_validator(on_missing=True)
@@ -392,20 +392,20 @@ Tree validation schemas
 -----------------------
 
 All public tree-schema classes and functions live in
-:py:mod:`ckan.logic.validation`.
+:py:mod:`ckan.lib.validation`.
 
 Node types
 ~~~~~~~~~~
 
-A :py:class:`~ckan.logic.validation.ValidationSchema` wraps a root
-:py:class:`~ckan.logic.validation.ObjectNode` composed of three
-:py:class:`~ckan.logic.validation.SchemaNode` subclasses:
+A :py:class:`~ckan.lib.validation.ValidationSchema` wraps a root
+:py:class:`~ckan.lib.validation.ObjectNode` composed of three
+:py:class:`~ckan.lib.validation.SchemaNode` subclasses:
 
-:py:class:`~ckan.logic.validation.FieldNode`
+:py:class:`~ckan.lib.validation.FieldNode`
    Validates a single leaf value (string, integer, boolean, opaque object, or a
    field adapted from an external library).
 
-:py:class:`~ckan.logic.validation.ObjectNode`
+:py:class:`~ckan.lib.validation.ObjectNode`
    Validates a dictionary with named child ``fields`` (each of which may be a
    ``FieldNode``, another ``ObjectNode``, or a ``ListNode``) and an ``unknown``
    policy controlling undeclared keys:
@@ -416,7 +416,7 @@ A :py:class:`~ckan.logic.validation.ValidationSchema` wraps a root
    * ``"collect"``: group unknown keys under ``output["__extras"]`` (default
      for navl dicts without ``__extras``)
 
-:py:class:`~ckan.logic.validation.ListNode`
+:py:class:`~ckan.lib.validation.ListNode`
    Validates a ``list`` whose elements are each validated by ``item`` (a
    ``FieldNode`` for lists of scalars, an ``ObjectNode`` for lists of dicts, or
    another ``ListNode`` for nested lists).
@@ -426,7 +426,7 @@ Unlike classic navl schemas, tree schemas support **direct nested objects** and
 
 .. code-block:: python
 
-   from ckan.logic.validation import (
+   from ckan.lib.validation import (
        FieldNode,
        ListNode,
        ObjectNode,
@@ -469,7 +469,7 @@ Unlike classic navl schemas, tree schemas support **direct nested objects** and
 .. note::
 
    **Navl nested-dict edge case**: In classic CKAN dictionary schemas adapted
-   via :py:class:`~ckan.logic.validation.NavlAdapter`, assigning a nested
+   via :py:class:`~ckan.lib.validation.NavlAdapter`, assigning a nested
    ``dict`` to a field (such as ``{"resources": {"url": [not_empty]}}``) means
    a **list of dicts** (adapted as ``ListNode(item=ObjectNode(...))``) to
    preserve backward compatibility with existing CKAN schemas. Direct single
@@ -479,12 +479,12 @@ Unlike classic navl schemas, tree schemas support **direct nested objects** and
 Modifying schemas with ``ValidationSchema`` and ``FieldHandle``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Every :py:class:`~ckan.logic.validation.ValidationSchema` returned by
+Every :py:class:`~ckan.lib.validation.ValidationSchema` returned by
 :py:func:`ckan.plugins.toolkit.get_schema` exposes a fluent modification API
 that works identically regardless of whether the schema came from a navl dict,
 a tree definition, or a custom adapter.
 
-**Addressing fields** with :py:meth:`~ckan.logic.validation.ValidationSchema.field`:
+**Addressing fields** with :py:meth:`~ckan.lib.validation.ValidationSchema.field`:
 
 
 .. list-table::
@@ -559,7 +559,7 @@ Each node runs three stages in order:
 
 ``required()``, ``optional(when=...)``, ``nullable()``, ``ignore()``, and
 ``forbid()`` all accept an optional predicate callable receiving a
-:py:class:`~ckan.logic.validation.FieldContext`. This replaces many single-use
+:py:class:`~ckan.lib.validation.FieldContext`. This replaces many single-use
 navl validators such as ``ignore_not_sysadmin`` and ``empty_if_not_sysadmin``:
 
 .. code-block:: python
@@ -682,7 +682,7 @@ in plugin order:
 .. code-block:: python
 
    from typing_extensions import override
-   from ckan.logic.validation import ValidationSchema
+   from ckan.lib.validation import ValidationSchema
    import ckan.plugins as p
    import ckan.plugins.toolkit as tk
 
@@ -719,13 +719,13 @@ and schema definitions from different sources within a single schema.
 Adapting schemas and fields programmatically
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Use :py:func:`~ckan.logic.validation.adapt_schema` to turn any supported
-top-level schema into a :py:class:`~ckan.logic.validation.ValidationSchema`,
-and :py:func:`~ckan.logic.validation.adapt_node` to convert field-level specs:
+Use :py:func:`~ckan.lib.validation.adapt_schema` to turn any supported
+top-level schema into a :py:class:`~ckan.lib.validation.ValidationSchema`,
+and :py:func:`~ckan.lib.validation.adapt_node` to convert field-level specs:
 
 .. code-block:: python
 
-   from ckan.logic.validation import adapt_node, adapt_schema
+   from ckan.lib.validation import adapt_node, adapt_schema
 
    # Start from a classic navl dict
    schema = adapt_schema({"name": ["not_empty", "unicode_safe"]})
@@ -738,7 +738,7 @@ and :py:func:`~ckan.logic.validation.adapt_node` to convert field-level specs:
 Mixing CKAN validators with Pydantic or Marshmallow
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-CKAN core includes only :py:class:`~ckan.logic.validation.NavlAdapter`.
+CKAN core includes only :py:class:`~ckan.lib.validation.NavlAdapter`.
 Adapters for external libraries are provided by plugins (for example the
 ``example_pydantic_schema`` and ``example_marshmallow_schema`` plugins under ``ckanext/``).
 
@@ -793,7 +793,7 @@ Pydantic ``BaseModel`` or a Marshmallow ``Field``:
 .. code-block:: python
 
    from marshmallow import fields, validate
-   from ckan.logic.validation import adapt_schema
+   from ckan.lib.validation import adapt_schema
 
    # Replace a navl leaf with a Marshmallow field (with marshmallow_schema enabled)
    schema = adapt_schema({"age": ["ignore_missing", "unicode_safe"]})
@@ -811,7 +811,7 @@ Creating custom validation adapters
 
 Any schema library (such as ``dataclasses``, ``attrs``, ``cerberus``,
 ``voluptuous``, ``msgspec``, or JSON Schema) can be plugged into CKAN by
-implementing :py:class:`~ckan.logic.validation.SchemaAdapter` and registering
+implementing :py:class:`~ckan.lib.validation.SchemaAdapter` and registering
 it via
 :py:meth:`~ckan.plugins.interfaces.IValidationSchema.get_validation_schema_adapters`.
 
@@ -826,7 +826,7 @@ Complete custom adapter example (Python ``dataclasses``)
    from typing import Any, get_args, get_origin, get_type_hints
    from typing_extensions import override
 
-   import ckan.logic.validation as v
+   import ckan.lib.validation as v
    import ckan.plugins as p
 
 
@@ -967,7 +967,7 @@ using standard CKAN validators.
 Validation engine API reference
 -------------------------------
 
-.. automodule:: ckan.logic.validation
+.. automodule:: ckan.lib.validation
    :members:
    :undoc-members:
 
