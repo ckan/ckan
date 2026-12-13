@@ -5,75 +5,17 @@ import json
 from typing import (Any, Callable, Iterable, Optional,
                     Sequence, Union)
 
-from ckan.common import _
+from ckan.lib.validation import ValidationSchema, adapt_schema
+from ckan.lib.validation.exc import (
+    DataError,
+    DictizationError,  # pyright: ignore[reportUnusedImport]  # noqa: F401
+    Invalid,
+    Missing,
+    StopOnError,  # pyright: ignore[reportUnusedImport]  # noqa: F401
+    missing,  # pyright: ignore[reportUnusedImport]  # noqa: F401
+)
 from ckan.types import (
     Context, FlattenDataDict, FlattenErrorDict, FlattenKey)
-
-
-class Missing(object):
-    def __str__(self):
-        raise Invalid(_('Missing value'))
-
-    def __int__(self):
-        raise Invalid(_('Missing value'))
-
-    def __complex__(self):
-        raise Invalid(_('Missing value'))
-
-    def __long__(self):
-        raise Invalid(_('Missing value'))
-
-    def __float__(self):
-        raise Invalid(_('Missing value'))
-
-    def __oct__(self):
-        raise Invalid(_('Missing value'))
-
-    def __hex__(self):
-        raise Invalid(_('Missing value'))
-
-    def __len__(self):
-        return 0
-
-
-missing = Missing()
-
-
-class DictizationError(Exception):
-    error: Optional[str]
-
-    def __str__(self):
-        if hasattr(self, 'error') and self.error:
-            return '{}: {}'.format(self.__class__.__name__, repr(self.error))
-        return self.__class__.__name__
-
-    def __repr__(self):
-        if hasattr(self, 'error') and self.error:
-            return '<{} {}>'.format(self.__class__.__name__, repr(self.error))
-        return '<{}>'.format(self.__class__.__name__)
-
-
-class Invalid(DictizationError):
-    '''Exception raised by some validator, converter and dictization functions
-    when the given value is invalid.
-
-    '''
-    error: str
-
-    def __init__(self, error: str, key: Optional[Any] = None) -> None:
-        self.error = error
-
-
-class DataError(DictizationError):
-    error: str
-
-    def __init__(self, error: str) -> None:
-        self.error = error
-
-
-class StopOnError(DictizationError):
-    '''error to stop validations for a particualar key'''
-    pass
 
 
 def flattened_order_key(key: Sequence[Any]) -> FlattenKey:
@@ -119,8 +61,6 @@ def validate(
     context: Optional[Context] = None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     '''Validate an unflattened nested dict against a schema.'''
-    from ckan.lib.validation import ValidationSchema, adapt_schema
-
     validation_schema = (
         schema
         if isinstance(schema, ValidationSchema)

@@ -2574,7 +2574,7 @@ class IValidationSchema(Interface):
             def modify_validation_schema(self, name, schema, variant, context):
                 if name == "file_create":
                     schema.field("hash").required()
-                    schema.field("name").replace([default("unnamed file"), "unicode_safe"])
+                    schema.field("name").replace([default("unnamed"), "unicode_safe"])
         """
 
     def get_validation_schema_adapters(self) -> Iterable[SchemaAdapter]:

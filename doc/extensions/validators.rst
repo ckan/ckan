@@ -469,7 +469,7 @@ Unlike classic navl schemas, tree schemas support **direct nested objects** and
 .. note::
 
    **Navl nested-dict edge case**: In classic CKAN dictionary schemas adapted
-   via :py:class:`~ckan.lib.validation.NavlAdapter`, assigning a nested
+   via :py:class:`~ckan.lib.validation.adapter.NavlAdapter`, assigning a nested
    ``dict`` to a field (such as ``{"resources": {"url": [not_empty]}}``) means
    a **list of dicts** (adapted as ``ListNode(item=ObjectNode(...))``) to
    preserve backward compatibility with existing CKAN schemas. Direct single
@@ -720,12 +720,11 @@ Adapting schemas and fields programmatically
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use :py:func:`~ckan.lib.validation.adapt_schema` to turn any supported
-top-level schema into a :py:class:`~ckan.lib.validation.ValidationSchema`,
-and :py:func:`~ckan.lib.validation.adapt_node` to convert field-level specs:
+top-level schema into a :py:class:`~ckan.lib.validation.ValidationSchema`:
 
 .. code-block:: python
 
-   from ckan.lib.validation import adapt_node, adapt_schema
+   from ckan.lib.validation import adapt_schema
 
    # Start from a classic navl dict
    schema = adapt_schema({"name": ["not_empty", "unicode_safe"]})
@@ -738,7 +737,7 @@ and :py:func:`~ckan.lib.validation.adapt_node` to convert field-level specs:
 Mixing CKAN validators with Pydantic or Marshmallow
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-CKAN core includes only :py:class:`~ckan.lib.validation.NavlAdapter`.
+CKAN core includes only :py:class:`~ckan.lib.validation.adapter.NavlAdapter`.
 Adapters for external libraries are provided by plugins (for example the
 ``example_pydantic_schema`` and ``example_marshmallow_schema`` plugins under ``ckanext/``).
 

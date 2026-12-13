@@ -650,3 +650,19 @@ class TestIValidationSchemaPlugin:
     def test_unregistered_object_raises_adapter_error(self):
         with pytest.raises(SchemaAdapterError):
             adapt_schema(object())
+
+    def test_registered_validation_schema_is_cloned_per_call(self):
+        from ckan.lib.validation import schemas
+
+        base = adapt_schema({"name": [nv.not_empty, nv.unicode_safe]})
+        schemas.collect()
+        schemas.register(("instance_demo", None), base)
+        try:
+            first = get_schema("instance_demo")
+            first.add_field("mutated", [nv.unicode_safe], default="yes")
+
+            second = get_schema("instance_demo")
+            assert not base.has_field("mutated")
+            assert not second.has_field("mutated")
+        finally:
+            schemas.pop(("instance_demo", None))

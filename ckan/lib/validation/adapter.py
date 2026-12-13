@@ -4,10 +4,12 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from file_keeper import Registry
+
 import ckan.lib.navl.validators as navl_validators
 import ckan.plugins as p
-from ckan.lib.navl.dictization_functions import DataError
 
+from .exc import DataError, SchemaAdapterError
 from .nodes import (
     FieldContext,
     FieldNode,
@@ -20,7 +22,6 @@ from .nodes import (
     missing,
     tree_validator,
 )
-from .schema import ValidationSchema
 
 
 def _wrap_navl_hook(
@@ -79,10 +80,6 @@ def _navl_require_list_of_dicts(field_ctx: FieldContext) -> Any:
     return val
 
 
-class SchemaAdapterError(TypeError):
-    """Raised when a raw schema object cannot be adapted into Tree IR."""
-
-
 class SchemaAdapter(ABC):
     """Contract for adapting external schema definitions into CKAN's Tree IR.
 
@@ -127,16 +124,6 @@ class SchemaAdapter(ABC):
         unsupported object.
 
         """
-
-    def to_schema(self, raw_schema: Any) -> ValidationSchema:
-        """Convert ``raw_schema`` into a top-level ``ValidationSchema``."""
-        node = self.to_node(raw_schema)
-        if not isinstance(node, ObjectNode):
-            raise SchemaAdapterError(
-                f"Adapter {self.name!r} produced {type(node).__name__}, "
-                "expected ObjectNode for top-level schema"
-            )
-        return ValidationSchema(root=node, source_adapter=self.name)
 
 
 class NavlAdapter(SchemaAdapter):
@@ -258,44 +245,24 @@ class NavlAdapter(SchemaAdapter):
 _NAVL_ADAPTER = NavlAdapter()
 
 
+def collect_adapters() -> dict[str, SchemaAdapter]:
+    result: dict[str, SchemaAdapter] = {}
+    for plugin in p.PluginImplementations(p.IValidationSchema):
+        for adapter in plugin.get_validation_schema_adapters():
+            key = (
+                adapter.name
+                or f"{type(adapter).__module__}.{type(adapter).__qualname__}"
+            )
+            result[key] = adapter
+    result[_NAVL_ADAPTER.name] = _NAVL_ADAPTER
+    return result
+
+
+adapters: Registry[SchemaAdapter, str] = Registry(collector=collect_adapters)
+
+
 def get_schema_adapters() -> list[SchemaAdapter]:
     """Return all registered adapters (plugin adapters first, then built-in navl)."""
-    adapters: list[SchemaAdapter] = []
-    for plugin in p.PluginImplementations(p.IValidationSchema):
-        adapters.extend(plugin.get_validation_schema_adapters())
-    adapters.append(_NAVL_ADAPTER)
-    return adapters
-
-
-def adapt_schema(raw_schema: Any) -> ValidationSchema:
-    """Adapt any supported schema definition into a ``ValidationSchema``."""
-    if isinstance(raw_schema, ValidationSchema):
-        return raw_schema.clone()
-    if isinstance(raw_schema, ObjectNode):
-        return ValidationSchema(root=raw_schema.clone(), source_adapter="tree")
-
-    for adapter in get_schema_adapters():
-        if adapter.can_adapt(raw_schema):
-            return adapter.to_schema(raw_schema)
-
-    raise SchemaAdapterError(
-        f"No registered schema adapter can handle {raw_schema!r} "
-        f"(type: {type(raw_schema).__name__})"
-    )
-
-
-def adapt_node(raw_field: Any) -> SchemaNode:
-    """Adapt any supported field or subschema spec into a ``SchemaNode``."""
-    if isinstance(raw_field, ValidationSchema):
-        return raw_field.root.clone()
-    if isinstance(raw_field, SchemaNode):
-        return raw_field.clone()
-
-    for adapter in get_schema_adapters():
-        if adapter.can_adapt_field(raw_field):
-            return adapter.to_node(raw_field)
-
-    raise SchemaAdapterError(
-        f"No registered schema adapter can handle field spec {raw_field!r} "
-        f"(type: {type(raw_field).__name__})"
-    )
+    if not adapters:
+        adapters.collect()
+    return list(adapters.members.values())

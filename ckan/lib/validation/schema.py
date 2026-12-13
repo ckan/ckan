@@ -3,8 +3,12 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any
 from file_keeper import Registry
-from ckan import authz, types, plugins as p
 
+from ckan import plugins as p, types
+from ckan.exceptions import NameConflict
+
+from .adapter import adapters, get_schema_adapters
+from .exc import SchemaAdapterError, UnknownSchema
 from .nodes import (
     UNSET,
     Condition,
@@ -17,14 +21,11 @@ from .nodes import (
     ValidatorSpec,
     validate_tree,
 )
+from .validator import _import_module_functions, validators
 
 SchemaPath = str | Sequence[str]
 SchemaKey = str | tuple[str, str | None]
 NormalizedKey = tuple[str, str | None]
-
-
-class UnknownSchema(KeyError):
-    """Validation schema cannot be found."""
 
 
 def _split_schema_path(path: SchemaPath) -> list[str]:
@@ -153,8 +154,6 @@ class FieldHandle:
         return self
 
     def replace(self, spec: Any) -> FieldHandle:
-        from .adapters import adapt_node
-
         new_node = adapt_node(spec)
         if isinstance(self._parent, ObjectNode) and self._key is not None:
             self._parent.fields[self._key] = new_node
@@ -213,8 +212,6 @@ def _build_field_node(
     default_factory: Callable[[], Any] | None = None,
     nullable: Condition | None = None,
 ) -> SchemaNode:
-    from .adapters import adapt_node
-
     node: SchemaNode = FieldNode() if spec is None else adapt_node(spec)
     if required is False:
         node.set_optional()
@@ -308,6 +305,55 @@ class ValidationSchema:
         return validate_tree(self.root, data, context, partial=partial)
 
 
+def adapt_schema(raw_schema: Any) -> ValidationSchema:
+    """Adapt any supported schema definition (or zero-arg factory) into a
+    ``ValidationSchema``.
+    """
+    return _adapt_schema(raw_schema, allow_factory=True)
+
+
+def _adapt_schema(raw_schema: Any, *, allow_factory: bool) -> ValidationSchema:
+    if isinstance(raw_schema, ValidationSchema):
+        return raw_schema.clone()
+    if isinstance(raw_schema, ObjectNode):
+        return ValidationSchema(root=raw_schema.clone(), source_adapter="tree")
+
+    for adapter in get_schema_adapters():
+        if adapter.can_adapt(raw_schema):
+            node = adapter.to_node(raw_schema)
+            if not isinstance(node, ObjectNode):
+                raise SchemaAdapterError(
+                    f"Adapter {adapter.name!r} produced {type(node).__name__}, "
+                    "expected ObjectNode for top-level schema"
+                )
+            return ValidationSchema(root=node, source_adapter=adapter.name)
+
+    if allow_factory and callable(raw_schema) and not isinstance(raw_schema, type):
+        return _adapt_schema(raw_schema(), allow_factory=False)
+
+    raise SchemaAdapterError(
+        f"No registered schema adapter can handle {raw_schema!r} "
+        f"(type: {type(raw_schema).__name__})"
+    )
+
+
+def adapt_node(raw_field: Any) -> SchemaNode:
+    """Adapt any supported field or subschema spec into a ``SchemaNode``."""
+    if isinstance(raw_field, ValidationSchema):
+        return raw_field.root.clone()
+    if isinstance(raw_field, SchemaNode):
+        return raw_field.clone()
+
+    for adapter in get_schema_adapters():
+        if adapter.can_adapt_field(raw_field):
+            return adapter.to_node(raw_field)
+
+    raise SchemaAdapterError(
+        f"No registered schema adapter can handle field spec {raw_field!r} "
+        f"(type: {type(raw_field).__name__})"
+    )
+
+
 def get_schema(
     name: str,
     variant: str | None = None,
@@ -319,8 +365,6 @@ def get_schema(
     implementing ``IValidationSchema.modify_validation_schema()`` are invoked
     in plugin order.
     """
-    from .adapters import get_schema_adapters, adapt_schema
-
     if not schemas:
         schemas.collect()
 
@@ -331,16 +375,7 @@ def get_schema(
     if not entry:
         raise UnknownSchema(f"Validation schema {name} (variant={variant}) not found")
 
-    if isinstance(entry, ValidationSchema):
-        schema = entry
-
-    elif callable(entry) and all(
-        not adapter.can_adapt(entry) for adapter in get_schema_adapters()
-    ):
-        schema = adapt_schema(entry())
-
-    else:
-        schema = adapt_schema(entry)
+    schema = adapt_schema(entry)
 
     for plugin in p.PluginImplementations(p.IValidationSchema):
         updated = plugin.modify_validation_schema(
@@ -363,18 +398,11 @@ def _normalize_schema_key(key: SchemaKey) -> NormalizedKey:
     return (key, None)
 
 
-def collect_schemas() -> dict[SchemaKey, Any]:
-    import ckan.logic.schema as base_schemas
-    import ckan.logic.schema.file as file_schemas
-
-    from ckan.logic import NameConflict
-
-    result = {}
-    for name, fn in authz.get_local_functions(base_schemas):
-        result[(name, None)] = fn
-
-    for name, fn in authz.get_local_functions(file_schemas):
-        result[(name, None)] = fn
+def collect_schemas() -> dict[NormalizedKey, Any]:
+    result: dict[NormalizedKey, Any] = {}
+    for module_path in ("ckan.logic.schema", "ckan.logic.schema.file"):
+        for name, fn in _import_module_functions(module_path).items():
+            result[(name, None)] = fn
 
     resolved_plugins: dict[NormalizedKey, str] = {}
     for plugin in p.PluginImplementations(p.IValidationSchema):
@@ -390,4 +418,11 @@ def collect_schemas() -> dict[SchemaKey, Any]:
     return result
 
 
-schemas = Registry(collector=collect_schemas)
+schemas: Registry[Any, NormalizedKey] = Registry(collector=collect_schemas)
+
+
+def reset() -> None:
+    """Reset all validation registries (schemas, adapters, validators)."""
+    schemas.reset()
+    adapters.reset()
+    validators.reset()

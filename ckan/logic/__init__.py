@@ -23,14 +23,18 @@ import ckan.plugins as p
 import ckan.lib.signals as signals
 
 from ckan.common import _, g
+from ckan.exceptions import NameConflict
 from ckan.types import (
     Action, ChainedAction,
     ChainedAuthFunction, DataDict, ErrorDict, Context, FlattenDataDict,
-    FlattenKey, Schema, Validator, ValidatorFactory
+    FlattenKey, Schema
 )
 from ckan.lib.validation import (
     UnknownSchema,  # pyright: ignore[reportUnusedImport]  # noqa: F401
+    UnknownValidator,  # pyright: ignore[reportUnusedImport]  # noqa: F401
     get_schema,
+    get_validator,  # pyright: ignore[reportUnusedImport]  # noqa: F401
+    validators as _validators_registry,
 )
 
 
@@ -42,10 +46,6 @@ _validate = df.validate
 
 _PG_ERR_CODE = {'unique_violation': '23505'}
 DEFAULT_CACHE_KEY = "context_cache"
-
-
-class NameConflict(Exception):
-    pass
 
 
 class UsernamePasswordError(Exception):
@@ -686,8 +686,6 @@ def validate(
     choose the variant based on the ``type`` field of the data.
     """
     def action_decorator(action: Action) -> Action:
-        from ckan.lib.validation.adapters import get_schema_adapters
-
         @functools.wraps(action)
         def wrapper(context: Context, data_dict: DataDict):
             if can_skip_validator:
@@ -705,14 +703,7 @@ def validate(
                     schema_func, variant=resolved_variant, context=context
                 )
 
-            elif callable(schema_func) and all(
-                    not a.can_adapt(schema_func) for a in get_schema_adapters()
-            ):
-                # classic CKAN behavior, function that returns schema dictionary
-                schema = schema_func()
-
             else:
-                # schema_func will be adapted into canonical tree during validation
                 schema = schema_func
 
             data_dict, errors = _validate(data_dict, schema, context)
@@ -839,55 +830,8 @@ def chained_auth_function(func: ChainedAuthFunction) -> ChainedAuthFunction:
     return func
 
 
-class UnknownValidator(Exception):
-    '''Exception raised when a requested validator function cannot be found.
-
-    '''
-    pass
-
-
-_validators_cache: dict[str, Union[Validator, ValidatorFactory]] = {}
-
-
 def clear_validators_cache() -> None:
-    _validators_cache.clear()
-
-
-# This function exists mainly so that validators can be made available to
-# extensions via ckan.plugins.toolkit.
-def get_validator(
-        validator: str) -> Union[Validator, ValidatorFactory]:
-    '''Return a validator function by name.
-
-    :param validator: the name of the validator function to return,
-        eg. ``'package_name_exists'``
-    :type validator: string
-
-    :raises: :py:exc:`~ckan.plugins.toolkit.UnknownValidator` if the named
-        validator is not found
-
-    :returns: the named validator function
-    :rtype: ``types.FunctionType``
-
-    '''
-    if not _validators_cache:
-        validators = _import_module_functions('ckan.lib.navl.validators')
-        _validators_cache.update(validators)
-        validators = _import_module_functions('ckan.logic.validators')
-        _validators_cache.update(validators)
-        converters = _import_module_functions('ckan.logic.converters')
-        _validators_cache.update(converters)
-        _validators_cache.update({'OneOf': _validators_cache['one_of']})
-
-        for plugin in p.PluginImplementations(p.IValidators):
-            for name, fn in plugin.get_validators().items():
-                log.debug('Validator function %s from plugin %s was inserted',
-                          name, plugin.name)
-                _validators_cache[name] = fn
-    try:
-        return _validators_cache[validator]
-    except KeyError:
-        raise UnknownValidator('Validator `%s` does not exist' % validator)
+    _validators_registry.reset()
 
 
 def model_name_to_class(model_module: Any, model_name: str) -> Any:
@@ -902,16 +846,6 @@ def model_name_to_class(model_module: Any, model_name: str) -> Any:
     except AttributeError:
         raise ValidationError({
             "message": "%s isn't a valid model" % model_class_name})
-
-
-def _import_module_functions(
-        module_path: str) -> dict[str, Callable[..., Any]]:
-    '''Import a module and get the functions and return them in a dict'''
-    module = importlib.import_module(module_path)
-    return {
-        k: v
-        for k, v in authz.get_local_functions(module)
-    }
 
 
 @contextmanager

@@ -7,8 +7,10 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from ckan.common import _
-from ckan.lib.navl.dictization_functions import Invalid, StopOnError, missing
 from ckan.types import Context, DataDict, ErrorDict, FlattenKey, Validator
+
+from .exc import Invalid, StopOnError, missing
+from .validator import get_validator
 
 UnknownPolicy = Literal["ignore", "keep", "forbid", "collect"]
 PathSegment = str | int
@@ -150,8 +152,6 @@ def is_tree_validator(fn: Any) -> bool:
 
 
 def _resolve_validator(spec: ValidatorSpec) -> Callable[..., Any]:
-    from ckan.logic import get_validator
-
     return get_validator(spec) if isinstance(spec, str) else spec
 
 
