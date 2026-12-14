@@ -2032,7 +2032,7 @@ def sanitize_sql(connection: Connection, query: str) -> tuple[
                     raise toolkit.ValidationError(f'Invalid TypeCast element: {typeName["sval"]}')
         elif node['@'] == 'SQLValueFunction':
             if not node['op']['name'] in SQL_VALUE_FUNCTION_ALLOWLIST:
-                raise toolkit.ValidationError(f'Invalid SqlValueFunction element: {node['op']['name']}')
+                raise toolkit.ValidationError(f"Invalid SqlValueFunction element: {node['op']['name']}")
 
 
     serialized = pglast.stream.RawStream()(stmts[0])
