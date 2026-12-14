@@ -21,7 +21,7 @@ def activity_dict_save(
         activity_dict["user_id"],
         activity_dict["object_id"],
         activity_dict["activity_type"],
-        activity_dict.get("data"),
+        activity_dict.get("data") or {},
         activity_dict.get("permission_labels"),
     )
     session.add(activity_obj)

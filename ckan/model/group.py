@@ -1,68 +1,42 @@
-# encoding: utf-8
 from __future__ import annotations
 
 import datetime
-from typing import Any, Optional, Union, overload
-from typing_extensions import Literal, Self
+from typing import Any, overload
+from typing_extensions import Annotated, ClassVar, Literal, Self, override
 
-from sqlalchemy import (Row, column, orm, types, Column, Table, ForeignKey, or_,
-                        and_, text, Index, CheckConstraint, false)
+import sqlalchemy as sa
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Row,
+    and_,
+    column,
+    false,
+    or_,
+    orm,
+    text as sql_text,
+    types,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.mutable import MutableDict
+from sqlalchemy.orm import Mapped, mapped_column
 
-import ckan.model.meta as meta
 import ckan.model.core as core
+import ckan.model.domain_object as domain_object
+import ckan.model.meta as meta
 import ckan.model.package as _package
 import ckan.model.types as _types
-import ckan.model.domain_object as domain_object
-
 from ckan.types import Context, Query
 
-__all__ = ['group_table', 'Group',
-           'Member',
-           'member_table']
+__all__ = ["group_table", "Group", "Member", "member_table"]
 
-Mapped = orm.Mapped
-
-member_table = Table('member', meta.metadata,
-    Column('id', types.UnicodeText, primary_key=True, default=_types.make_uuid),
-    Column('table_name', types.UnicodeText, nullable=False),
-    Column('table_id', types.UnicodeText, nullable=False),
-    Column('capacity', types.UnicodeText, nullable=False),
-    Column('group_id', types.UnicodeText, ForeignKey('group.id')),
-    Column('state', types.UnicodeText, default=core.State.ACTIVE),
-    Index('idx_group_pkg_id', 'table_id'),
-    Index('idx_extra_grp_id_pkg_id', 'group_id', 'table_id'),
-    Index('idx_package_group_id', 'id'),
-)
+text = Annotated[str, mapped_column(types.UnicodeText)]
 
 
-group_table = Table('group', meta.metadata,
-    Column('id', types.UnicodeText, primary_key=True, default=_types.make_uuid),
-    Column('name', types.UnicodeText, nullable=False, unique=True),
-    Column('title', types.UnicodeText),
-    Column('type', types.UnicodeText, nullable=False),
-    Column('description', types.UnicodeText),
-    Column('image_url', types.UnicodeText),
-    Column('created', types.DateTime, default=datetime.datetime.now),
-    Column('is_organization', types.Boolean, default=False),
-    Column('approval_status', types.UnicodeText, default=u"approved"),
-    Column('state', types.UnicodeText, default=core.State.ACTIVE),
-    Column('extras', MutableDict.as_mutable(JSONB), CheckConstraint(
-        """
-        jsonb_typeof(extras) = 'object' and
-        not jsonb_path_exists(extras, '$.* ? (@.type() <> "string")')
-        """,
-        name='group_flat_extras',
-    )),
-    Index('idx_group_id', 'id'),
-    Index('idx_group_name', 'name'),
-)
-
-
-class Member(core.StatefulObjectMixin,
-             domain_object.DomainObject):
-    '''A Member object represents any other object being a 'member' of a
+@meta.registry.mapped_as_dataclass(eq=False)
+class Member(core.StatefulObjectMixin, domain_object.DomainObject):
+    """A Member object represents any other object being a 'member' of a
     particular Group.
 
     Meanings:
@@ -75,31 +49,42 @@ class Member(core.StatefulObjectMixin,
     * Group - the Group (Member.group_id) is a parent of the Group (Member.id)
               in a hierarchy.
                  - capacity is 'parent'
-    '''
-    id: Mapped[str]
-    table_name: Mapped[Optional[str]]
-    table_id: Mapped[Optional[str]]
-    capacity: Mapped[str]
-    group_id: Mapped[Optional[str]]
-    state: Mapped[str]
+    """
 
-    group: Optional['Group']
+    __table__: ClassVar[sa.Table]
+    __tablename__ = "member"
+    __table_args__ = (
+        Index("idx_group_pkg_id", "table_id"),
+        Index("idx_extra_grp_id_pkg_id", "group_id", "table_id"),
+        Index("idx_package_group_id", "id"),
+    )
 
-    def __init__(self, group: Optional['Group']=None,
-                 table_id: Optional[str]=None, group_id: Optional[str]=None,
-                 table_name: Optional[str]=None, capacity: str='public',
-                 state: str='active') -> None:
-        self.group = group
-
-        self.group_id = group_id
-        self.table_id = table_id
-        self.table_name = table_name
-        self.capacity = capacity
-        self.state = state
+    group: Mapped[Group | None] = orm.relationship(
+        "Group",
+        back_populates="member_all",
+        cascade_backrefs=False,
+        default=None,
+    )
+    table_id: Mapped[text | None] = mapped_column(
+        nullable=False, default=None
+    )
+    group_id: Mapped[text | None] = mapped_column(
+        ForeignKey("group.id"), default=None
+    )
+    table_name: Mapped[text | None] = mapped_column(
+        nullable=False, default=None
+    )
+    capacity: Mapped[text] = mapped_column(nullable=False, default="public")
+    state: Mapped[text] = mapped_column(
+        nullable=True, default=core.State.ACTIVE
+    )
+    id: Mapped[text] = mapped_column(
+        primary_key=True, default_factory=_types.make_uuid
+    )
 
     @classmethod
-    def get(cls, reference: str) -> Optional["Member"]:
-        '''Returns a group object referenced by its id or name.'''
+    def get(cls, reference: str):
+        """Returns a group object referenced by its id or name."""
         if not reference:
             return None
 
@@ -113,71 +98,111 @@ class Member(core.StatefulObjectMixin,
         """Filter members that do not have an associated entity.
 
         Given the design of the member table and the lack of a CASCADE trigger, manually
-        deleted entities will not properly drop it's member row. This can cause member_list
-        to return users or packages that no longer exist in the system.
+        deleted entities will not properly drop it's member row. This can cause
+        member_list to return users or packages that no longer exist in the system.
 
         Returns a query object
         """
         import ckan.model as model
 
-        models = { "user" : model.User, "package": model.Package, "group": model.Group}
+        models = {
+            "user": model.User,
+            "package": model.Package,
+            "group": model.Group,
+        }
         outer_mdl = models.get(object_type, None)
-        q = meta.Session.query(cls).filter(model.Member.table_name == object_type)
+        q = meta.Session.query(cls).filter(
+            model.Member.table_name == object_type
+        )
         if outer_mdl:
-            q = q.join(outer_mdl, outer_mdl.id == model.Member.table_id, isouter=True).\
-                filter(outer_mdl.state=='active')
+            q = q.join(
+                outer_mdl, outer_mdl.id == model.Member.table_id, isouter=True
+            ).filter(outer_mdl.state == "active")
         return q
-
 
     def related_packages(self) -> list[_package.Package]:
         # TODO do we want to return all related packages or certain ones?
-        return meta.Session.query(_package.Package).filter_by(
-            id=self.table_id).all()
+        return (
+            meta.Session.query(_package.Package)
+            .filter_by(id=self.table_id)
+            .all()
+        )
 
-
+    @override
     def __str__(self):
         # refer to objects by name, not ID, to help debugging
-        if self.table_name == 'package':
+        if self.table_name == "package":
             pkg = meta.Session.get(_package.Package, self.table_id)
-            table_info = 'package=%s' % pkg.name if pkg else 'None'
-        elif self.table_name == 'group':
+            table_info = "package=%s" % pkg.name if pkg else "None"
+        elif self.table_name == "group":
             group = meta.Session.get(Group, self.table_id)
-            table_info = 'group=%s' % group.name if group else 'None'
+            table_info = "group=%s" % group.name if group else "None"
         else:
-            table_info = 'table_name=%s table_id=%s' % (self.table_name,
-                                                        self.table_id)
-        return u'<Member group=%s %s capacity=%s state=%s>' % \
-               (self.group.name if self.group else repr(self.group),
-                table_info, self.capacity, self.state)
+            table_info = "table_name=%s table_id=%s" % (
+                self.table_name,
+                self.table_id,
+            )
+        return "<Member group=%s %s capacity=%s state=%s>" % (
+            self.group.name if self.group else repr(self.group),
+            table_info,
+            self.capacity,
+            self.state,
+        )
 
 
-class Group(core.StatefulObjectMixin,
-            domain_object.DomainObject):
+@meta.registry.mapped_as_dataclass(eq=False)
+class Group(core.StatefulObjectMixin, domain_object.DomainObject):
+    __table__: ClassVar[sa.Table]
+    __tablename__ = "group"
+    __table_args__ = (
+        Index("idx_group_id", "id"),
+        Index("idx_group_name", "name"),
+    )
 
-    id: Mapped[str]
-    name: Mapped[str]
-    title: Mapped[str | None]
-    type: Mapped[str]
-    description: Mapped[str]
-    image_url: Mapped[str]
-    created: Mapped[datetime.datetime]
-    is_organization: Mapped[bool]
-    approval_status: Mapped[str]
-    state: Mapped[str]
+    name: Mapped[text] = mapped_column(
+        nullable=False, unique=True, default=""
+    )
+    title: Mapped[text | None] = mapped_column(default="")
+    description: Mapped[text | None] = mapped_column(default="")
+    image_url: Mapped[text | None] = mapped_column(default="")
+    type: Mapped[text] = mapped_column(nullable=False, default="group")
+    approval_status: Mapped[text | None] = mapped_column(default="approved")
+    is_organization: Mapped[bool] = mapped_column(
+        types.Boolean, nullable=True, default=False
+    )
+    id: Mapped[text] = mapped_column(
+        primary_key=True, default_factory=_types.make_uuid
+    )
+    created: Mapped[datetime.datetime] = mapped_column(
+        types.DateTime,
+        nullable=True,
+        default=None,
+        insert_default=datetime.datetime.now,
+    )
+    state: Mapped[text] = mapped_column(
+        nullable=True, default=core.State.ACTIVE
+    )
+    extras: Mapped[dict[str, Any]] = mapped_column(
+        MutableDict.as_mutable(JSONB),
+        CheckConstraint(
+            """
+            jsonb_typeof(extras) = 'object' and
+            not jsonb_path_exists(extras, '$.* ? (@.type() <> "string")')
+            """,
+            name="group_flat_extras",
+        ),
+        nullable=True,
+        default_factory=dict,
+    )
 
-    member_all: Mapped[list[Member]]
-
-    def __init__(self, name: str = u'', title: str = u'',
-                 description: str = u'', image_url: str = u'',
-                 type: str = u'group', approval_status: str = u'approved',
-                 is_organization: bool = False) -> None:
-        self.name = name
-        self.title = title
-        self.description = description
-        self.image_url = image_url
-        self.type = type
-        self.approval_status = approval_status
-        self.is_organization = is_organization
+    member_all: Mapped[list[Member]] = orm.relationship(
+        Member,
+        back_populates="group",
+        cascade="all, delete-orphan",
+        cascade_backrefs=False,
+        init=False,
+        compare=False,
+    )
 
     @property
     def display_name(self) -> str:
@@ -187,7 +212,7 @@ class Group(core.StatefulObjectMixin,
             return self.name
 
     @classmethod
-    def get(cls, reference: Optional[str]) -> Optional[Self]:
+    def get(cls, reference: str | None):
         '''Returns a group object referenced by its id or name.'''
         query = meta.Session.query(cls).filter(cls.id == reference)
         group = query.first()
@@ -197,7 +222,7 @@ class Group(core.StatefulObjectMixin,
     # Todo: Make sure group names can't be changed to look like group IDs?
 
     @classmethod
-    def all(cls, group_type: Optional[str] = None,
+    def all(cls, group_type: str | None = None,
             state: tuple[str]=('active',)) -> Query[Self]:
         """
         Returns all groups.
@@ -250,10 +275,10 @@ class Group(core.StatefulObjectMixin,
 
         e.g.
         >>> dept-health.get_children_group_hierarchy()
-        [(u'8ac0...', u'national-health-service', u'National Health Service', u'e041...'),
-         (u'b468...', u'nhs-wirral-ccg', u'NHS Wirral CCG', u'8ac0...')]
+        [('8ac0...', 'national-health-service', 'National Health Service', 'e041...'),
+         ('b468...', 'nhs-wirral-ccg', 'NHS Wirral CCG', '8ac0...')]
         '''
-        stmt: Any = text(HIERARCHY_DOWNWARDS_CTE)
+        stmt: Any = sql_text(HIERARCHY_DOWNWARDS_CTE)
         results = meta.Session.query(
             Group.id, Group.name, Group.title,  column('parent_id')
         ).from_statement(stmt).params(
@@ -279,7 +304,7 @@ class Group(core.StatefulObjectMixin,
     def get_parent_group_hierarchy(self, type: str='group') -> list[Group]:
         '''Returns this group's parent, parent's parent, parent's parent's
         parent etc.. Sorted with the top level parent first.'''
-        stmt: Any = text(HIERARCHY_UPWARDS_CTE)
+        stmt: Any = sql_text(HIERARCHY_UPWARDS_CTE)
         result: list[Group] =  meta.Session.query(Group).\
             from_statement(stmt).\
             params(id=self.id, type=type).all()
@@ -323,25 +348,25 @@ class Group(core.StatefulObjectMixin,
     @overload
     def packages(self, *,
                  return_query: Literal[True],
-                 context: Optional[Context]=...
+                 context: Context | None=...
                  ) -> 'Query[_package.Package]': ...
     @overload
-    def packages(self, with_private: bool, limit: Optional[int],
+    def packages(self, with_private: bool, limit: int | None,
                  return_query: Literal[True],
-                 context: Optional[Context]=...
+                 context: Context | None=...
                  ) -> 'Query[_package.Package]': ...
     @overload
-    def packages(self, with_private: bool=..., limit: Optional[int]=...,
+    def packages(self, with_private: bool=..., limit: int | None=...,
                  return_query: Literal[False]=...,
-                 context: Optional[Context]=...
+                 context: Context | None=...
                  ) -> list[_package.Package]: ...
 
     def packages(
             self, with_private: bool = False,
-            limit: Optional[int] = None,
+            limit: int | None = None,
             return_query: bool = False,
-            context: Optional[Context] = None
-    ) -> Union["Query[_package.Package]", list[_package.Package]]:
+            context: Context | None = None
+    ) -> "Query[_package.Package]" | list[_package.Package]:
         '''Return this group's active packages.
 
         Returns all packages in this group with VDM state ACTIVE
@@ -387,9 +412,9 @@ class Group(core.StatefulObjectMixin,
         if not self.is_organization:
             query = query.filter(_package.Package.private == false())
 
-        query: "Query[_package.Package]" = query.join(
+        query = query.join(
             member_table, member_table.c["table_id"] == _package.Package.id)
-        query: "Query[_package.Package]" = query.join(
+        query = query.join(
             group_table, group_table.c["id"] == member_table.c["group_id"])
 
         if limit is not None:
@@ -402,7 +427,7 @@ class Group(core.StatefulObjectMixin,
 
     @classmethod
     def search_by_name_or_title(
-            cls, text_query: str, group_type: Optional[str] = None,
+            cls, text_query: str, group_type: str | None = None,
             is_org: bool = False, limit: int = 20) -> Query[Self]:
         text_query = text_query.strip().lower()
         q = meta.Session.query(cls) \
@@ -429,17 +454,13 @@ class Group(core.StatefulObjectMixin,
                             table_name='package')
             meta.Session.add(member)
 
+    @override
     def __repr__(self):
         return '<Group %s>' % self.name
 
-meta.registry.map_imperatively(Group, group_table)
 
-meta.registry.map_imperatively(Member, member_table, properties={
-    'group': orm.relationship(Group,
-                          backref=orm.backref('member_all',
-                                              cascade='all, delete-orphan',
-                                              cascade_backrefs=False)),
-})
+group_table = Group.__table__
+member_table = Member.__table__
 
 
 # Should there arise a bug that allows loops in the group hierarchy, then it

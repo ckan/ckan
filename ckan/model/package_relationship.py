@@ -1,90 +1,114 @@
-# encoding: utf-8
 from __future__ import annotations
 
-from typing import Any, Optional, cast
+from typing import Any, cast, Annotated, ClassVar
 
-from sqlalchemy import orm, types, Column, Table, ForeignKey
-from typing_extensions import Self
+import sqlalchemy as sa
+from sqlalchemy import ForeignKey, orm, types
+from sqlalchemy.orm import Mapped, mapped_column
+from typing_extensions import Self, override
 
-import ckan.model.meta as meta
 import ckan.model.core as core
+import ckan.model.domain_object as domain_object
+import ckan.model.meta as meta
 import ckan.model.package as _package
 import ckan.model.types as _types
-import ckan.model.domain_object as domain_object
-from ckan.model import package as _package
 from ckan.types import Query
 
 # i18n only works when this is run as part of pylons,
 # which isn't the case for paster commands.
 try:
     from ckan.common import _
+
     _()
-except:
+except Exception:
+
     def _(*args: Any, **kwargs: Any) -> str:
         return args[0]
 
-__all__ = ['PackageRelationship', 'package_relationship_table']
 
-Mapped = orm.Mapped
+__all__ = ["PackageRelationship", "package_relationship_table"]
 
-package_relationship_table = Table('package_relationship', meta.metadata,
-     Column('id', types.UnicodeText, primary_key=True, default=_types.make_uuid),
-     Column('subject_package_id', types.UnicodeText, ForeignKey('package.id')),
-     Column('object_package_id', types.UnicodeText, ForeignKey('package.id')),
-     Column('type', types.UnicodeText),
-     Column('comment', types.UnicodeText),
-     Column('state', types.UnicodeText, default=core.State.ACTIVE),
-     )
+text = Annotated[str, mapped_column(types.UnicodeText)]
 
 
-class PackageRelationship(core.StatefulObjectMixin,
-                          domain_object.DomainObject):
-    '''The rule with PackageRelationships is that they are stored in the model
+@meta.registry.mapped_as_dataclass(eq=False)
+class PackageRelationship(
+    core.StatefulObjectMixin, domain_object.DomainObject
+):
+    """The rule with PackageRelationships is that they are stored in the model
     always as the "forward" relationship - i.e. "child_of" but never
     as "parent_of". However, the model functions provide the relationships
     from both packages in the relationship and the type is swapped from
-    forward to reverse accordingly, for meaningful display to the user.'''
+    forward to reverse accordingly, for meaningful display to the user."""
 
-    id: Mapped[str]
-    subject_package_id: Mapped[str]
-    object_package_id: Mapped[str]
-    type: Mapped[str]
-    comment: Mapped[str]
-    state: Mapped[str]
+    __table__: ClassVar[sa.Table]
+    __tablename__ = "package_relationship"
 
-    object: Mapped[_package.Package]
-    subject: Mapped[_package.Package]
+    subject: Mapped[_package.Package] = orm.relationship(
+        _package.Package,
+        foreign_keys="[PackageRelationship.subject_package_id]",
+        back_populates="relationships_as_subject",
+        cascade_backrefs=False,
+        default=None,
+    )
+    object: Mapped[_package.Package] = orm.relationship(
+        _package.Package,
+        foreign_keys="[PackageRelationship.object_package_id]",
+        back_populates="relationships_as_object",
+        cascade_backrefs=False,
+        default=None,
+    )
+    type: Mapped[text] = mapped_column(nullable=True, default=None)
+    comment: Mapped[text] = mapped_column(nullable=True, default=None)
+    state: Mapped[text] = mapped_column(
+        nullable=True, default=core.State.ACTIVE
+    )
+    id: Mapped[text] = mapped_column(
+        primary_key=True, default_factory=_types.make_uuid
+    )
+    subject_package_id: Mapped[text | None] = mapped_column(
+        ForeignKey("package.id"), default=None
+    )
+    object_package_id: Mapped[text | None] = mapped_column(
+        ForeignKey("package.id"), default=None
+    )
 
-    all_types: Optional[list[str]]
-    fwd_types: Optional[list[str]]
-    rev_types: Optional[list[str]]
+    all_types: ClassVar[list[str] | None]
+    fwd_types: ClassVar[list[str] | None]
+    rev_types: ClassVar[list[str] | None]
 
     # List of (type, corresponding_reverse_type)
     # e.g. (A "depends_on" B, B has a "dependency_of" A)
     # don't forget to add specs to Solr's schema.xml
-    types: list[tuple[str, str]] = [(u'depends_on', u'dependency_of'),
-             (u'derives_from', u'has_derivation'),
-             (u'links_to', u'linked_from'),
-             (u'child_of', u'parent_of'),
-             ]
+    types: ClassVar[list[tuple[str, str]]] = [
+        ("depends_on", "dependency_of"),
+        ("derives_from", "has_derivation"),
+        ("links_to", "linked_from"),
+        ("child_of", "parent_of"),
+    ]
 
-    types_printable: list[tuple[str, str]] = \
-            [(_(u'depends on %s'), _(u'is a dependency of %s')),
-             (_(u'derives from %s'), _(u'has derivation %s')),
-             (_(u'links to %s'), _(u'is linked from %s')),
-             (_(u'is a child of %s'), _(u'is a parent of %s')),
-             ]
+    types_printable: ClassVar[list[tuple[str, str]]] = [
+        (_("depends on %s"), _("is a dependency of %s")),
+        (_("derives from %s"), _("has derivation %s")),
+        (_("links to %s"), _("is linked from %s")),
+        (_("is a child of %s"), _("is a parent of %s")),
+    ]
 
-    inferred_types_printable: dict[str, str] = \
-            {'sibling':_('has sibling %s')}
+    inferred_types_printable: ClassVar[dict[str, str]] = {
+        "sibling": _("has sibling %s")
+    }
 
+    @override
     def __repr__(self):
-        return '<%sPackageRelationship %s %s %s>' % (
+        return "<%sPackageRelationship %s %s %s>" % (
             "*" if cast(str, self.active) != core.State.ACTIVE else "",
-            self.subject.name, self.type, self.object.name
+            self.subject.name,
+            self.type,
+            self.object.name,
         )
 
-    def as_dict(self, package: Optional[_package.Package]=None, ref_package_by: str='id') -> dict[str, str]:
+    @override
+    def as_dict(self, package: _package.Package|None=None, ref_package_by: str='id'):
         """Returns full relationship info as a dict from the point of view
         of the given package if specified.
         e.g. {'subject':u'annakarenina',
@@ -186,15 +210,5 @@ class PackageRelationship(core.StatefulObjectMixin,
                     return cls.types_printable[i][j]
         raise TypeError(type_)
 
-meta.registry.map_imperatively(PackageRelationship, package_relationship_table, properties={
-    'subject':orm.relationship(
-        _package.Package, primaryjoin=\
-        package_relationship_table.c["subject_package_id"]==_package.Package.id,
-        backref=orm.backref('relationships_as_subject', cascade_backrefs=False),
-    ),
-    'object':orm.relationship(
-        _package.Package,
-        primaryjoin=package_relationship_table.c["object_package_id"]==_package.Package.id,
-        backref=orm.backref('relationships_as_object', cascade_backrefs=False)
-    ),
-})
+
+package_relationship_table = PackageRelationship.__table__

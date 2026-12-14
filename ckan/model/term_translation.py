@@ -1,5 +1,3 @@
-# encoding: utf-8
-
 from sqlalchemy import Column, Table, Index
 from sqlalchemy.types import UnicodeText
 import ckan.model.meta as meta

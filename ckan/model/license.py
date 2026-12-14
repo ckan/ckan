@@ -1,13 +1,12 @@
-# encoding: utf-8
 from __future__ import annotations
 
 import datetime
 import re
 import logging
-from typing import Any, Iterator, Optional, Union, Dict
-
+from typing import Any
+from collections.abc import Iterator
 import requests
-
+from typing_extensions import override
 from ckan.common import config
 
 from ckan.common import _, json
@@ -29,9 +28,9 @@ class License():
             if key == 'date_created':
                 # Parse ISO formatted datetime.
                 # type_ignore_reason: typechecker can't guess number of args
-                value = datetime.datetime(*list(
+                value = datetime.datetime(*list( # pyright: ignore[reportArgumentType]
                     int(item) for item
-                    in re.split(r'[^\d]', value)  # type: ignore
+                    in re.split(r'[^\d]', value)
                 ))
                 self._data[key] = value
             elif isinstance(value, str):
@@ -113,8 +112,8 @@ class LicenseRegister(object):
         self._create_license_list(license_data, license_url)
 
     def _create_license_list(
-            self, license_data: Union[
-                list[dict[str, Any]], dict[str, dict[str, Any]], Any],
+            self, license_data:
+                list[dict[str, Any]] | dict[str, dict[str, Any]] | Any,
             license_url: str=''):
         if isinstance(license_data, dict):
             self.licenses = [License(entity) for entity in license_data.values()]
@@ -126,18 +125,18 @@ class LicenseRegister(object):
 
     def __getitem__(
             self, key: str,
-            default: Any=Exception) -> Union[License, Any]:
+            default: Any=Exception) -> Any:
         for license in self.licenses:
             if key == license.id:
                 return license
-        if default != Exception:
+        if default is not Exception:
             return default
         else:
             raise KeyError("License not found: %s" % key)
 
     def get(
-            self, key: str, default: Optional[Any]=None
-    ) -> Union[License, Any]:
+            self, key: str, default: Any=None
+    ) -> Any:
         return self.__getitem__(key, default)
 
     def keys(self) -> list[str]:
@@ -156,7 +155,7 @@ class LicenseRegister(object):
         return len(self.licenses)
 
 
-class DefaultLicense(Dict[str, Any]):
+class DefaultLicense(dict[str, Any]):
     ''' The license was a dict but this did not allow translation of the
     title.  This is a slightly changed dict that allows us to have the title
     as a property and so translated. '''
@@ -190,6 +189,7 @@ class DefaultLicense(Dict[str, Any]):
             'url',
             'title']
 
+    @override
     def __getitem__(self, key: str) -> Any:
         ''' behave like a dict but get from attributes '''
         if key in self._keys:
@@ -201,6 +201,7 @@ class DefaultLicense(Dict[str, Any]):
         else:
             raise KeyError(key)
 
+    @override
     def copy(self) -> dict[str, Any]:
         ''' create a dict of the license used by the licenses api '''
         out: dict[str, Any] = {}
@@ -213,6 +214,7 @@ class LicenseNotSpecified(DefaultLicense):
     is_generic = True
 
     @property
+    @override
     def title(self):
         return _("License not specified")
 
@@ -223,6 +225,7 @@ class LicenseOpenDataCommonsPDDL(DefaultLicense):
     url = "http://www.opendefinition.org/licenses/odc-pddl"
 
     @property
+    @override
     def title(self):
         return _("Open Data Commons Public Domain Dedication and License (PDDL)")
 
@@ -233,6 +236,7 @@ class LicenseOpenDataCommonsOpenDatabase(DefaultLicense):
     url = "http://www.opendefinition.org/licenses/odc-odbl"
 
     @property
+    @override
     def title(self):
         return _("Open Data Commons Open Database License (ODbL)")
 
@@ -243,6 +247,7 @@ class LicenseOpenDataAttribution(DefaultLicense):
     url = "http://www.opendefinition.org/licenses/odc-by"
 
     @property
+    @override
     def title(self):
         return _("Open Data Commons Attribution License")
 
@@ -254,6 +259,7 @@ class LicenseCreativeCommonsZero(DefaultLicense):
     url = "http://www.opendefinition.org/licenses/cc-zero"
 
     @property
+    @override
     def title(self):
         return _("Creative Commons CCZero")
 
@@ -263,6 +269,7 @@ class LicenseCreativeCommonsAttribution(DefaultLicense):
     url = "http://www.opendefinition.org/licenses/cc-by"
 
     @property
+    @override
     def title(self):
         return _("Creative Commons Attribution")
 
@@ -273,6 +280,7 @@ class LicenseCreativeCommonsAttributionShareAlike(DefaultLicense):
     url = "http://www.opendefinition.org/licenses/cc-by-sa"
 
     @property
+    @override
     def title(self):
         return _("Creative Commons Attribution Share-Alike")
 
@@ -282,6 +290,7 @@ class LicenseGNUFreeDocument(DefaultLicense):
     od_conformance = 'approved'
     url = "http://www.opendefinition.org/licenses/gfdl"
     @property
+    @override
     def title(self):
         return _("GNU Free Documentation License")
 
@@ -292,6 +301,7 @@ class LicenseOtherOpen(DefaultLicense):
     od_conformance = 'approved'
 
     @property
+    @override
     def title(self):
         return _("Other (Open)")
 
@@ -302,6 +312,7 @@ class LicenseOtherPublicDomain(DefaultLicense):
     od_conformance = 'approved'
 
     @property
+    @override
     def title(self):
         return _("Other (Public Domain)")
 
@@ -312,6 +323,7 @@ class LicenseOtherAttribution(DefaultLicense):
     od_conformance = 'approved'
 
     @property
+    @override
     def title(self):
         return _("Other (Attribution)")
 
@@ -323,6 +335,7 @@ class LicenseOpenGovernment(DefaultLicense):
     url = "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
 
     @property
+    @override
     def title(self):
         # CS: bad_spelling ignore
         return _("UK Open Government Licence (OGL)")
@@ -332,6 +345,7 @@ class LicenseCreativeCommonsNonCommercial(DefaultLicense):
     url = "http://creativecommons.org/licenses/by-nc/2.0/"
 
     @property
+    @override
     def title(self):
         return _("Creative Commons Non-Commercial (Any)")
 
@@ -340,6 +354,7 @@ class LicenseOtherNonCommercial(DefaultLicense):
     is_generic = True
 
     @property
+    @override
     def title(self):
         return _("Other (Non-Commercial)")
 
@@ -348,5 +363,6 @@ class LicenseOtherClosed(DefaultLicense):
     is_generic = True
 
     @property
+    @override
     def title(self):
         return _("Other (Not Open)")

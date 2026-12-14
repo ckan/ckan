@@ -1,4 +1,3 @@
-# encoding: utf-8
 from __future__ import annotations
 
 import warnings
@@ -6,7 +5,7 @@ import logging
 import os
 import re
 from time import sleep
-from typing import Any, Optional
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy import MetaData, Table, inspect
@@ -336,7 +335,7 @@ class Repository():
 
         self.alembic_config = alembic_config
 
-    def current_version(self) -> Optional[str]:
+    def current_version(self):
         """Returns current revision of the migration repository.
 
         Returns None for plugins that has no migrations and "base" for plugins
@@ -408,7 +407,7 @@ def is_id(id_string: str) -> bool:
 
 
 def parse_db_config(
-        config_key: str=u'sqlalchemy.url') -> Optional[dict[str, str]]:
+        config_key: str=u'sqlalchemy.url') -> dict[str, str] | None:
     u''' Takes a config key for a database connection url and parses it into
     a dictionary. Expects a url like:
 
