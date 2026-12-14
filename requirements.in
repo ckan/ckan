@@ -14,7 +14,7 @@ Flask-Login==0.6.3
 Flask-Session==0.8.0
 Flask-WTF==1.3.0
 Jinja2==3.1.6
-Markdown==3.10.3
+Markdown==3.11.4
 msgspec==0.23.0
 nh3==0.3.8
 packaging==26.4
