@@ -1,0 +1,1 @@
+The resource links in a dataset's resource list no longer have an `aria-label`, so their accessible name is the visible resource name and format again (WCAG 2.5.3 Label in Name).

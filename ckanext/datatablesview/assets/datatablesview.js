@@ -349,6 +349,15 @@ this.ckan.module('datatables_view', function (jQuery) {
 
       gdataDict.forEach((colDefn, idx) => {
         const colDict = { name: colDefn.id, data: colDefn.id, contentPadding: 'MM' }
+        if (colDefn.id.includes('[')) {
+          colDict.data = function (row, type, value) {
+            if (type === 'set') {
+              row[colDefn.id] = value
+              return
+            }
+            return row[colDefn.id]
+          }
+        }
         switch (colDefn.type) {
           case 'numeric':
             colDict.type = 'num'
@@ -460,6 +469,7 @@ this.ckan.module('datatables_view', function (jQuery) {
         $('<input id="' + colid + '" name="' + colid + '" autosave="' + colid + '"' +
                 placeholderText +
                 ' class="fhead form-control input-sm" type="search" results="10" autocomplete="on" style="width:100%"/>')
+          .attr('aria-label', that._('Filter %(column)s', { column: thecol.dataset.label || colname }))
           .appendTo($(thecol).empty())
           .on('keyup search', function (event) {
             const colSelector = colname + ':name'
