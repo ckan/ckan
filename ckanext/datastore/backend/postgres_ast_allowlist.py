@@ -117,14 +117,19 @@ NODE_TYPE_ALLOWLIST = {
 }
 
 '''
-# typtype: typtype is b for a base type, c for a composite type (e.g., a table's row type), d for a domain, e for an enum type, p for a pseudo-type, r for a range type, or m for a multirange type.
+# typtype: typtype is b for a base type, c for a composite type (e.g., a table's row
+# type), d for a domain, e for an enum type, p for a pseudo-type, r for a range type,
+# or m for a multirange type.
 # typcategory: https://www.postgresql.org/docs/current/catalog-pg-type.html#CATALOG-TYPCATEGORY-TABLE
-select typname, typtype, typcategory from pg_type where typcategory in ('G', 'D', 'R', 'B', 'S', 'V', 'T', 'U', 'I', 'N')
-   and typtype in ('b', 'm', 'r')
-   and not (typname like 'pg_%')
-   and not (typname like 'reg%')
-   and typname not in ('tid', 'xid', 'cid', 'xid8', 'txid_snapshot', 'oid', 'sql_identifier', 'aclitem', 'refcursor')
-order by typname;
+    select typname, typtype, typcategory from pg_type where typcategory in (
+    'G', 'D', 'R', 'B', 'S', 'V', 'T', 'U', 'I', 'N')
+       and typtype in ('b', 'm', 'r')
+       and not (typname like 'pg_%')
+       and not (typname like 'reg%')
+       and typname not in (
+           'tid', 'xid', 'cid', 'xid8', 'txid_snapshot', 'oid',
+           'sql_identifier', 'aclitem', 'refcursor')
+    order by typname;
 # includes some postgis and hash types
 '''
 
