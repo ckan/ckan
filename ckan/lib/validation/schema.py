@@ -105,24 +105,20 @@ class FieldHandle:
     def node(self) -> SchemaNode:
         return self._node
 
-    def prepend(self, *validators: ValidatorSpec) -> FieldHandle:
-        self._node.prepend(*validators)
+    def before(
+        self, *validators: ValidatorSpec, prepend: bool = False
+    ) -> FieldHandle:
+        self._node.before(*validators, prepend=prepend)
         return self
 
-    def before(self, *validators: ValidatorSpec) -> FieldHandle:
-        self._node.before(*validators)
+    def after(
+        self, *validators: ValidatorSpec, prepend: bool = False
+    ) -> FieldHandle:
+        self._node.after(*validators, prepend=prepend)
         return self
 
-    def append(self, *validators: ValidatorSpec) -> FieldHandle:
-        self._node.append(*validators)
-        return self
-
-    def after(self, *validators: ValidatorSpec) -> FieldHandle:
-        self._node.after(*validators)
-        return self
-
-    def required(self, when: Condition = True) -> FieldHandle:
-        self._node.set_required(when)
+    def require(self, when: Condition = True) -> FieldHandle:
+        self._node.require(when)
         return self
 
     def optional(
@@ -132,13 +128,13 @@ class FieldHandle:
         *,
         when: Callable[[FieldContext], bool] | None = None,
     ) -> FieldHandle:
-        self._node.set_optional(
+        self._node.optional(
             default=default, default_factory=default_factory, when=when
         )
         return self
 
-    def nullable(self, when: Condition = True) -> FieldHandle:
-        self._node.set_nullable(when)
+    def allow_none(self, when: Condition = True) -> FieldHandle:
+        self._node.allow_none(when)
         return self
 
     def ignore(self, when: Condition = True) -> FieldHandle:
@@ -214,15 +210,15 @@ def _build_field_node(
 ) -> SchemaNode:
     node: SchemaNode = FieldNode() if spec is None else adapt_node(spec)
     if required is False:
-        node.set_optional()
+        node.optional()
     elif required is not None:
-        node.set_required(required)
+        node.require(required)
     if default_factory is not None:
-        node.set_optional(default_factory=default_factory)
+        node.optional(default_factory=default_factory)
     elif default is not UNSET:
-        node.set_optional(default=default)
+        node.optional(default=default)
     if nullable is not None:
-        node.set_nullable(nullable)
+        node.allow_none(nullable)
     return node
 
 
@@ -276,17 +272,24 @@ class ValidationSchema:
         self.field(path).remove()
         return self
 
-    def before(self, *validators: ValidatorSpec) -> ValidationSchema:
-        self.root.before(*validators)
+    def before(
+        self, *validators: ValidatorSpec, prepend: bool = False
+    ) -> ValidationSchema:
+        self.root.before(*validators, prepend=prepend)
         return self
 
-    def after(self, *validators: ValidatorSpec) -> ValidationSchema:
-        self.root.after(*validators)
+    def after(
+        self, *validators: ValidatorSpec, prepend: bool = False
+    ) -> ValidationSchema:
+        self.root.after(*validators, prepend=prepend)
         return self
 
-    def set_unknown(self, policy: UnknownPolicy) -> ValidationSchema:
-        self.root.unknown = policy
-        self.root.extras_validators.clear()
+    def set_unknown(
+        self, policy: UnknownPolicy | list[ValidatorSpec] | tuple[ValidatorSpec, ...]
+    ) -> ValidationSchema:
+        self.root.unknown = (
+            list(policy) if isinstance(policy, (list, tuple)) else policy
+        )
         return self
 
     def clone(self) -> ValidationSchema:

@@ -442,7 +442,7 @@ Unlike classic navl schemas, tree schemas support **direct nested objects** and
                    required=True,
                    fields={
                        "city": FieldNode(required=True),
-                       "zip": FieldNode(has_default=True, default="00000"),
+                       "zip": FieldNode(default="00000"),
                    },
                ),
                "tags": ListNode(
@@ -511,12 +511,14 @@ Each node runs three stages in order:
 .. code-block:: python
 
    # Run before the field's core validation (e.g. normalize raw input)
-   schema.field("email").prepend(lambda v: v.strip() if isinstance(v, str) else v)
+   schema.field("email").before(
+       lambda v: v.strip() if isinstance(v, str) else v, prepend=True
+   )
    schema.field("email").before("unicode_safe")
 
    # Run after the field's core validation (e.g. business rules)
-   schema.field("email").append("email_validator")
-   schema.field("email").after(check_allowed_domain)
+   schema.field("email").after("email_validator")
+   schema.field("email").after(check_allowed_domain, prepend=True)
 
    # Whole-object hooks on the root schema
    schema.before(normalize_root_payload)
@@ -548,16 +550,16 @@ Each node runs three stages in order:
 
 .. code-block:: python
 
-   schema.field("author").required()
+   schema.field("author").require()
    schema.field("license_id").optional(default="cc-by")
    schema.field("tags").optional(default_factory=list)
-   schema.field("address").nullable()
+   schema.field("address").allow_none()
    schema.field("internal_state").ignore()
    schema.field("id").forbid()
 
 **Conditional predicates** (``Condition = bool | Callable[[FieldContext], bool]``):
 
-``required()``, ``optional(when=...)``, ``nullable()``, ``ignore()``, and
+``require()``, ``optional(when=...)``, ``allow_none()``, ``ignore()``, and
 ``forbid()`` all accept an optional predicate callable receiving a
 :py:class:`~ckan.lib.validation.FieldContext`. This replaces many single-use
 navl validators such as ``ignore_not_sysadmin`` and ``empty_if_not_sysadmin``:
@@ -575,7 +577,7 @@ navl validators such as ``ignore_not_sysadmin`` and ``empty_if_not_sysadmin``:
    )
 
    # Require owner_org only when private is True
-   schema.field("owner_org").required(
+   schema.field("owner_org").require(
        lambda fc: bool(fc.get_sibling("private"))
    )
 
@@ -585,7 +587,7 @@ navl validators such as ``ignore_not_sysadmin`` and ``empty_if_not_sysadmin``:
    )
 
    # Allow None for metadata only when explicitly enabled in context
-   schema.field("metadata").nullable(
+   schema.field("metadata").allow_none(
        lambda fc: bool(fc.context.get("allow_null_metadata"))
    )
 
@@ -598,7 +600,7 @@ navl validators such as ``ignore_not_sysadmin`` and ``empty_if_not_sysadmin``:
 
    # Clone before mutating a shared ValidationSchema instance
    strict_schema = schema.clone()
-   strict_schema.field("title").required()
+   strict_schema.field("title").require()
 
 
 Extending schemas with ``IValidationSchema``
@@ -696,17 +698,17 @@ in plugin order:
            context: dict | None = None,
        ):
            if name == "report_create":
-               schema.field("title").prepend(
-                   lambda v: v.strip() if isinstance(v, str) else v
+               schema.field("title").before(
+                   lambda v: v.strip() if isinstance(v, str) else v, prepend=True
                )
                schema.add_field("organization_id", ["unicode_safe"], required=False)
 
                if variant == "public":
-                   schema.field("organization_id").required()
+                   schema.field("organization_id").require()
 
            # Modify a whole family of schemas at once
            if name.startswith("file_") and schema.has_field("name"):
-               schema.field("name").append(disallow_reserved_filenames)
+               schema.field("name").after(disallow_reserved_filenames)
 
 
 Mixing validator types and schema libraries
@@ -772,12 +774,12 @@ validators, without even importing Pydantic or Marshmallow:
 
        def modify_validation_schema(self, name, schema, variant=None, context=None):
            if name == "dataset_payload":
-               # Prepend a 1-arg CKAN validator to a nested Pydantic field
-               schema.field("address.city").prepend(
-                   lambda v: v.strip() if isinstance(v, str) else v
+               # Run a 1-arg CKAN validator before a nested Pydantic field
+               schema.field("address.city").before(
+                   lambda v: v.strip() if isinstance(v, str) else v, prepend=True
                )
                # Require the nested object conditionally
-               schema.field("address").required(
+               schema.field("address").require(
                    lambda fc: bool(fc.context.get("require_address"))
                )
                # Add a classic CKAN field onto the Pydantic-backed schema
@@ -895,11 +897,11 @@ Complete custom adapter example (Python ``dataclasses``)
                # similar to navl's `default(value)`. If field has no default, field is marked
                # as required, similar to navl's `not_missing`
                if dc_field.default is not dataclasses.MISSING:
-                   node.set_optional(default=dc_field.default)
+                   node.optional(default=dc_field.default)
                elif dc_field.default_factory is not dataclasses.MISSING:
-                   node.set_optional(default_factory=dc_field.default_factory)
+                   node.optional(default_factory=dc_field.default_factory)
                else:
-                   node.set_required(True)
+                   node.require(True)
 
                # add the configured node into the root object
                obj.fields[dc_field.name] = node

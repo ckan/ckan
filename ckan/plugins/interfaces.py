@@ -2573,7 +2573,7 @@ class IValidationSchema(Interface):
 
             def modify_validation_schema(self, name, schema, variant, context):
                 if name == "file_create":
-                    schema.field("hash").required()
+                    schema.field("hash").require()
                     schema.field("name").replace([default("unnamed"), "unicode_safe"])
         """
 

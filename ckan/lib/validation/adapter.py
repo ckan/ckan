@@ -205,8 +205,7 @@ class NavlAdapter(SchemaAdapter):
         ):
             obj.unknown = "keep"
         else:
-            obj.unknown = "ignore"
-            obj.extras_validators = list(validators)
+            obj.unknown = list(validators)
 
     def _adapt_validator_list(
         self, validators: Sequence[ValidatorSpec]

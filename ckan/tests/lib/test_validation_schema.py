@@ -50,7 +50,7 @@ class TestTreeIR:
                         fields={
                             "city": FieldNode(required=True),
                             "zip": FieldNode(
-                                required=False, default="00000", has_default=True
+                                required=False, default="00000"
                             ),
                         },
                     ),
@@ -102,7 +102,7 @@ class TestTreeIR:
             ObjectNode(
                 fields={
                     "name": FieldNode(required=True),
-                    "role": FieldNode(has_default=True, default="member"),
+                    "role": FieldNode(default="member"),
                     "email": FieldNode(core_validators=[_strip]),
                 }
             )
@@ -330,8 +330,8 @@ class TestTreeAwareValidators:
                 "email": [nv.ignore_missing, nv.unicode_safe],
             }
         )
-        schema.field("title").prepend(lambda v: v.strip())
-        schema.field("email").prepend(lambda v: v.strip()).after(fallback_email)
+        schema.field("title").before(lambda v: v.strip(), prepend=True)
+        schema.field("email").before(lambda v: v.strip(), prepend=True).after(fallback_email)
 
         data, errors = schema.validate({"name": "pkg"})
         assert errors == {}
@@ -355,10 +355,10 @@ class TestModificationAPI:
             }
         )
 
-        schema.field("name").prepend(_strip).append(_no_admin)
-        schema.field("author").required()
+        schema.field("name").before(_strip, prepend=True).after(_no_admin)
+        schema.field("author").require()
         schema.field("state").replace([nv.unicode_safe])
-        schema.field("resources.*.url").prepend(_strip)
+        schema.field("resources.*.url").before(_strip, prepend=True)
         schema.add_field("resources.format", [nv.unicode_safe], default="CSV")
         schema.add_field("context_tag", [_needs_context_prefix], required=False)
 
@@ -454,18 +454,18 @@ class TestModificationAPI:
         schema = ValidationSchema(
             ObjectNode(
                 fields={
-                    "private": FieldNode(has_default=True, default=False),
+                    "private": FieldNode(default=False),
                     "owner_org": FieldNode(),
                     "name": FieldNode(required=True),
                     "meta": ObjectNode(fields={"k": FieldNode(required=True)}),
                 }
             )
         )
-        schema.field("owner_org").required(lambda fc: bool(fc.get_sibling("private")))
+        schema.field("owner_org").require(lambda fc: bool(fc.get_sibling("private")))
         schema.field("name").optional(
             when=lambda fc: bool(fc.context.get("for_update"))
         )
-        schema.field("meta").nullable(
+        schema.field("meta").allow_none(
             lambda fc: bool(fc.context.get("allow_null_meta"))
         )
 
@@ -541,12 +541,12 @@ class _SchemaModifierPlugin(p.SingletonPlugin):
         context: dict[str, Any] | None = None,
     ) -> ValidationSchema | None:
         if name == "custom_item":
-            schema.field("title").prepend(_strip)
+            schema.field("title").before(_strip, prepend=True)
             schema.add_field("added_by_modifier", [nv.unicode_safe], default="yes")
         elif name == "package_demo":
-            schema.field("name").prepend(_strip)
+            schema.field("name").before(_strip, prepend=True)
             if variant == "special":
-                schema.field("special_code").append(_no_admin)
+                schema.field("special_code").after(_no_admin)
         return None
 
 
@@ -650,6 +650,34 @@ class TestIValidationSchemaPlugin:
     def test_unregistered_object_raises_adapter_error(self):
         with pytest.raises(SchemaAdapterError):
             adapt_schema(object())
+
+    def test_require_preserves_default_and_prepend_ordering(self):
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "role": FieldNode(default="member"),
+                    "code": FieldNode(
+                        before_validators=[lambda v: f"{v}:b1"],
+                        after_validators=[lambda v: f"{v}:a1"],
+                    ),
+                }
+            )
+        )
+        schema.field("role").require()
+        _, errors = schema.validate({})
+        assert errors == {"role": ["Missing value"]}
+
+        schema.field("role").optional()
+        data, errors = schema.validate({})
+        assert errors == {}
+        assert data == {"role": "member"}
+
+        schema.field("code").before(lambda v: f"{v}:b0", prepend=True).after(
+            lambda v: f"{v}:a0", prepend=True
+        )
+        data, errors = schema.validate({"code": "x"})
+        assert errors == {}
+        assert data["code"] == "x:b0:b1:a0:a1"
 
     def test_registered_validation_schema_is_cloned_per_call(self):
         from ckan.lib.validation import schemas
