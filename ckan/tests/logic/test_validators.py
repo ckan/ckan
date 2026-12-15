@@ -954,4 +954,3 @@ def test_url_validator():
     url = {("url",): "ftp://example.com"}
     validators.url_validator(key, url, errors, {})
     assert errors[key] == ['Please provide a valid URL']
-
