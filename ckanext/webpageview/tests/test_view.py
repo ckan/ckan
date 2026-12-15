@@ -60,7 +60,7 @@ class TestWebPageView(object):
         ))
 
         iframe = BeautifulSoup(response.body, "html.parser").select_one(
-            "iframe[aria-label='Webpage view']")
+            "iframe[data-module='data-viewer']")
         assert iframe["src"] == (page_url or resource["url"])
         sandbox = iframe["sandbox"]
         assert "allow-same-origin" not in sandbox
