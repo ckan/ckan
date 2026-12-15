@@ -1,12 +1,14 @@
 """Tests for actions and authorization in ckan/logic/action/resource.py."""
 
 import datetime
+import io
 import re
 import uuid
 from unittest import mock
 
 import pytest
 from freezegun import freeze_time
+from werkzeug.datastructures import FileStorage
 
 import ckan.plugins as p
 from ckan import logic, model
@@ -324,6 +326,18 @@ def test_extras():
     assert "someotherkey" not in resource
     assert resource["subobject"] == {"hello": "there"}
     assert resource["sublist"] == [1, 2, 3]
+
+    with pytest.raises(logic.ValidationError) as e:
+        helpers.call_action(
+            "resource_create",
+            package_id=dataset["id"],
+            url="http://data",
+            File=FileStorage(io.BytesIO(b"a,b"), filename="data.csv"),
+        )
+
+    assert e.value.error_dict == {
+        "__extras": ["Could not parse extra 'File' as valid JSON"]
+    }
 
 
 @freeze_time("2020-02-25 12:00:00")
