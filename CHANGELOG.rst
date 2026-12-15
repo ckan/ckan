@@ -23,12 +23,12 @@ Migration notes
 Bugfixes
 --------
 
-- `GHSA-wg5m-39wv-h9q4 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-wg5m-39wv-h9q4>_`: Stored XSS vector via field name in DataTables view
-- `GHSA-gc3w-w5vv-w2vc (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-gc3w-w5vv-w2vc>_`: member_list discloses IDs of private datasets to unauthenticated user
-- `GHSA-xj2r-hpg6-375c (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-xj2r-hpg6-375c>_`: Exposure of private dataset identifiers via Solr parameters
-- `GHSA-hr6p-cwrr-4gg2 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-hr6p-cwrr-4gg2>_`: resource_view_update permission check bypass
-- `GHSA-3h7g-fpc6-9vc9 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-3h7g-fpc6-9vc9>_`: Forgeable user/login
-- `GHSA-34rr-qrr4-397f (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-34rr-qrr4-397f>_`: Unauthenticated SQL injection in `datastore_search`
+- `GHSA-wg5m-39wv-h9q4 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-wg5m-39wv-h9q4>`_: Stored XSS vector via field name in DataTables view
+- `GHSA-gc3w-w5vv-w2vc (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-gc3w-w5vv-w2vc>`_: member_list discloses IDs of private datasets to unauthenticated user
+- `GHSA-xj2r-hpg6-375c (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-xj2r-hpg6-375c>`_: Exposure of private dataset identifiers via Solr parameters
+- `GHSA-hr6p-cwrr-4gg2 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-hr6p-cwrr-4gg2>`_: resource_view_update permission check bypass
+- `GHSA-3h7g-fpc6-9vc9 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-3h7g-fpc6-9vc9>`_: Forgeable user/login
+- `GHSA-34rr-qrr4-397f (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-34rr-qrr4-397f>`_: Unauthenticated SQL injection in `datastore_search`
 - `CVE-2026-115579  <https://github.com/ckan/ckan/security/advisories/GHSA-5f35-225m-5mg7>`_: Unauthenticated reflected XSS via `webpage_view`
 - Resource view activities have the same permission labels as the corresponding dataset. (`#9611
   <https://github.com/ckan/ckan/pull/9611>`_)
@@ -606,18 +606,14 @@ Removals and deprecations
   release:
 
   * ``lang_native_name`` - use ``ckan.lib.i18n.get_locales_dict()`` instead
-  * ``group_name_to_title`` - use ``model.Group.by_name(name).display_name``
-  instead
+  * ``group_name_to_title`` - use ``model.Group.by_name(name).display_name`` instead
   * ``organization_link`` - no replacement is planned
-  * ``convert_to_dict`` - use
-  ``ckan.lib.dictization.model_dictize.package_dictize`` instead
+  * ``convert_to_dict`` - use ``ckan.lib.dictization.model_dictize.package_dictize`` instead
   * ``debug_inspect`` - use ``pprint.pformat`` directly instead
   * ``user_in_org_or_group`` - no replacement is planned
-  * ``view_resource_url`` (including the ``resourceproxy`` override) - no
-  replacement is planned
+  * ``view_resource_url`` (including the ``resourceproxy`` override) - no replacement is planned
   * ``sanitize_id`` - no replacement is planned
-  * ``make_login_url`` - construct the redirect URL manually instead (`#9451
-  <https://github.com/ckan/ckan/pull/9451>`_)
+  * ``make_login_url`` - construct the redirect URL manually instead (`#9451 <https://github.com/ckan/ckan/pull/9451>`_)
 
 
 v.2.11.7 2026-10-28

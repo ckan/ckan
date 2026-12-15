@@ -108,7 +108,7 @@ class CSRFProtectPerRequest(CSRFProtect):
         })
 
         @app.before_request
-        def csrf_protect(): # type: ignore
+        def csrf_protect():
 
             """
             Start custom code
