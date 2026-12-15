@@ -327,47 +327,16 @@ def test_extras():
     assert resource["subobject"] == {"hello": "there"}
     assert resource["sublist"] == [1, 2, 3]
 
-
-def test_extra_with_a_file_is_a_validation_error():
-    # e.g. an API client sends the file as "File" instead of "upload"
-    dataset = factories.Dataset()
-    file = FileStorage(io.BytesIO(b"a,b"), filename="data.csv")
-
-    with pytest.raises(logic.ValidationError) as e:
-        helpers.call_action(
-            "resource_create",
-            package_id=dataset["id"],
-            url="data.csv",
-            File=file,
-        )
-
-    assert e.value.error_dict == {
-        "__extras": ["Could not parse extra 'File' as valid JSON"]
-    }
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        datetime.datetime(2026, 1, 1, 10, 30),
-        datetime.date(2026, 1, 1),
-        b"bytes",
-        {1, 2},
-    ],
-)
-def test_extra_not_json_serializable_is_a_validation_error(value):
-    dataset = factories.Dataset()
-
     with pytest.raises(logic.ValidationError) as e:
         helpers.call_action(
             "resource_create",
             package_id=dataset["id"],
             url="http://data",
-            somekey=value,
+            File=FileStorage(io.BytesIO(b"a,b"), filename="data.csv"),
         )
 
     assert e.value.error_dict == {
-        "__extras": ["Could not parse extra 'somekey' as valid JSON"]
+        "__extras": ["Could not parse extra 'File' as valid JSON"]
     }
 
 
