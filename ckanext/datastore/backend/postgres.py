@@ -51,7 +51,11 @@ from ckanext.datastore.backend import (
     DatastoreException,
     _parse_sort_clause
 )
-from ckanext.datastore.backend.postgres_ast_allowlist import NODE_TYPE_ALLOWLIST
+from ckanext.datastore.backend.postgres_ast_allowlist import (
+    NODE_TYPE_ALLOWLIST,
+    TYPE_CAST_ALLOWLIST,
+    SQL_VALUE_FUNCTION_ALLOWLIST,
+)
 import pglast
 import pglast.ast
 import pglast.stream
@@ -1930,6 +1934,18 @@ def sanitize_sql(connection: Connection, query: str) -> tuple[
             if not all(part['@'] == 'String' for part in funcname):
                 raise toolkit.ValidationError(f'Invalid function name: {funcname}')
             functions.add(tuple(n['sval'] for n in funcname))
+        elif node['@'] == 'TypeCast':
+            for typeName in node['typeName']['names']:
+                if typeName['sval'] not in TYPE_CAST_ALLOWLIST:
+                    raise toolkit.ValidationError(
+                        f'Invalid TypeCast element: {typeName["sval"]}'
+                    )
+        elif node['@'] == 'SQLValueFunction':
+            if node['op']['name'] not in SQL_VALUE_FUNCTION_ALLOWLIST:
+                raise toolkit.ValidationError(
+                    f"Invalid SqlValueFunction element: {node['op']['name']}"
+                )
+
 
     serialized = pglast.stream.RawStream()(stmts[0])
     _referenced_tables = referenced_tables(connection, tables)
