@@ -1283,13 +1283,14 @@ Node execution lifecycle
 Every :py:class:`~ckan.lib.validation.SchemaNode` follows the same lifecycle
 during ``validate_node()``:
 
-* Presence checks (``_check_presence``): Evaluates ``ignored``, missing
-  values (``forbidden`` -> ``required`` -> ``default``/``default_factory`` ->
-  ``on_missing`` validators), and ``forbidden`` on present values.
-* ``before_validators``: Preprocess raw input before type/core validation.
+* Early resolution (``_resolve_early``): Evaluates ``ignored``, ``forbidden``,
+  ``before_validators`` (including ``on_missing=True`` before-validators on
+  absent fields), missing-field rules (``required`` ->
+  ``default``/``default_factory`` -> ``core``/``after`` ``on_missing``
+  validators), and the ``nullable`` short-circuit.
 * ``nullable`` short-circuit: If the value is ``None`` and ``nullable``
-  evaluates to ``True``, ``core_validators`` (and child traversal on
-  ``ObjectNode``/``ListNode``) are skipped.
+  evaluates to ``True``, ``core_validators``, child traversal on
+  ``ObjectNode``/``ListNode``, and ``after_validators`` are all skipped.
 * ``core_validators`` and child traversal: Validates leaf values (or
   recursively validates child fields/items and applies ``unknown`` policy on
   containers).

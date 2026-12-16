@@ -579,6 +579,148 @@ class TestPresenceCombinations:
         _, err = schema.validate({}, context={"locked": True})
         assert err == {"code": ["Missing value"]}
 
+    def test_root_object_errors_always_return_error_dict(self):
+        schema = ValidationSchema(ObjectNode(fields={"a": FieldNode()}))
+        data, err = schema.validate("not-a-dict")  # type: ignore[arg-type]
+        assert data == {}
+        assert err == {"__schema": ["Must be a dictionary"]}
+
+        ignored_root = ValidationSchema(ObjectNode(ignored=True))
+        data, err = ignored_root.validate({"a": 1})
+        assert data == {}
+        assert err == {}
+
+        forbidden_root = ValidationSchema(ObjectNode(forbidden=True))
+        data, err = forbidden_root.validate({"a": 1})
+        assert data == {}
+        assert err == {"__schema": ["The input field  was not expected."]}
+
+    def test_before_on_missing_populates_before_required_default_and_containers(self):
+        calls: list[str] = []
+
+        @tree_validator(on_missing=True)
+        def title_from_name(fc: FieldContext):
+            calls.append("before")
+            if fc.value is tk.missing:
+                return fc.get_sibling("name")
+            return fc.value
+
+        def strip_once(val: Any):
+            calls.append("strip")
+            return val.strip()
+
+        @tree_validator(on_missing=True)
+        def role_from_ctx(fc: FieldContext):
+            if fc.value is tk.missing and "role" in fc.context:
+                return fc.context["role"]
+            return fc.value
+
+        @tree_validator(on_missing=True)
+        def default_address(fc: FieldContext):
+            if fc.value is tk.missing and fc.context.get("auto_address"):
+                return {"city": "  Kyiv  "}
+            return fc.value
+
+        @tree_validator(on_missing=True)
+        def default_tags(fc: FieldContext):
+            if fc.value is tk.missing and fc.context.get("auto_tags"):
+                return [" a ", " b "]
+            return fc.value
+
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "name": FieldNode(),
+                    "title": FieldNode(
+                        required=True,
+                        before_validators=[title_from_name, strip_once],
+                        core_validators=[nv.not_empty],
+                    ),
+                    "role": FieldNode(default="member", before_validators=[role_from_ctx]),
+                    "address": ObjectNode(
+                        before_validators=[default_address],
+                        fields={
+                            "city": FieldNode(
+                                required=True, before_validators=[_strip]
+                            ),
+                            "zip": FieldNode(default="00000"),
+                        },
+                    ),
+                    "tags": ListNode(
+                        before_validators=[default_tags],
+                        item=FieldNode(before_validators=[_strip]),
+                    ),
+                }
+            )
+        )
+
+        # Populates required title from sibling name; before_validators run once
+        data, err = schema.validate(
+            {"name": "  My Dataset  "},
+            context={"role": "editor", "auto_address": True, "auto_tags": True},
+        )
+        assert err == {}
+        assert data == {
+            "name": "  My Dataset  ",
+            "title": "My Dataset",
+            "role": "editor",
+            "address": {"city": "Kyiv", "zip": "00000"},
+            "tags": ["a", "b"],
+        }
+        assert calls == ["before", "strip"]
+
+        # When before leaves missing: required errors, default falls back
+        calls.clear()
+        data, err = schema.validate({})
+        assert err == {"title": ["Missing value"]}
+        assert data == {"role": "member"}
+        assert calls == ["before"]
+
+        # partial=True skips on_missing before_validators
+        calls.clear()
+        data, err = schema.validate({}, partial=True)
+        assert err == {}
+        assert data == {}
+        assert calls == []
+
+        # ignored / forbidden still skip on_missing before_validators
+        calls.clear()
+        schema.field("title").ignore()
+        data, err = schema.validate({"name": "x"})
+        assert err == {}
+        assert calls == []
+
+        schema.field("title").forbid()
+        data, err = schema.validate({"name": "x"})
+        assert err == {}
+        assert calls == []
+
+    def test_nullable_skips_core_and_after_consistently_on_field_node(self):
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "email": FieldNode(
+                        nullable=True,
+                        default=None,
+                        before_validators=[lambda v: None if v == "" else v],
+                        core_validators=[nv.not_empty],
+                        after_validators=[lambda v: v.lower()],
+                    )
+                }
+            )
+        )
+
+        # Explicit None, before-normalized None, and default=None all skip core & after
+        for payload in ({"email": None}, {"email": ""}, {}):
+            data, err = schema.validate(payload)
+            assert err == {}
+            assert data == {"email": None}
+
+        # Non-None value still runs full before -> core -> after pipeline
+        data, err = schema.validate({"email": "USER@EXAMPLE.COM"})
+        assert err == {}
+        assert data == {"email": "user@example.com"}
+
     def test_disjoint_predicates_are_order_independent(self):
         is_admin = lambda fc: bool(fc.context.get("admin"))  # noqa: E731
         not_admin = lambda fc: not fc.context.get("admin")  # noqa: E731
