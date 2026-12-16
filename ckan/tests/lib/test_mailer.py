@@ -5,6 +5,7 @@ import os
 import pytest
 import io
 import ssl
+import time
 from email.header import decode_header
 from email.mime.text import MIMEText
 from email.parser import Parser
@@ -230,10 +231,27 @@ class TestMailer(MailerBase):
         assert expected_body in msg[3]
 
     @pytest.mark.usefixtures("with_request_context")
+    def test_emails_keep_their_paragraph_breaks(self):
+        user = factories.User()
+        user_obj = model.User.by_name(user["name"])
+
+        for name, body in [
+            ("invite", mailer.get_invite_body(user_obj)),
+            ("reset link", mailer.get_reset_link_body(user_obj)),
+        ]:
+            assert "\n\n" in body, (
+                f"the {name} email lost its paragraph breaks: {body!r}"
+            )
+            assert len(body.splitlines()) > 5, (
+                f"the {name} email collapsed into {len(body.splitlines())} "
+                f"line(s): {body!r}"
+            )
+
+    @pytest.mark.usefixtures("with_request_context")
     def test_send_invite_email(self, mail_server):
         user = factories.User()
         user_obj = model.User.by_name(user["name"])
-        assert user_obj.reset_key is None, user_obj
+        assert not user_obj.reset_key, user_obj
 
         # send email
         mailer.send_invite(user_obj)
@@ -538,3 +556,37 @@ class TestMailer(MailerBase):
                 "Bob", "b@example.com", "Meeting", "Test", {}
             )
         assert "SMTP CA bundle path (smtp.starttls_ca_bundle) does not exist" in str(exc.value)
+
+
+@pytest.mark.usefixtures("non_clean_db")
+class TestResetKey:
+    def test_valid_key(self):
+        user_obj = model.User.get(factories.User()["id"])
+        mailer.create_reset_key(user_obj)
+        assert mailer.verify_reset_link(user_obj, user_obj.reset_key)
+        assert not mailer.verify_reset_link(user_obj, "wrong")
+
+    def test_blank_key_rejected(self):
+        user_obj = model.User.get(factories.User()["id"])
+        user_obj.reset_key = ""
+        assert not mailer.verify_reset_link(user_obj, "")
+        assert not mailer.verify_reset_link(user_obj, None)
+
+    def test_key_without_timestamp_rejected(self):
+        user_obj = model.User.get(factories.User()["id"])
+        user_obj.reset_key = mailer.make_key()
+        assert not mailer.verify_reset_link(user_obj, user_obj.reset_key)
+
+    @pytest.mark.ckan_config("ckan.user.reset_key_lifetime", 60)
+    def test_expired_key_rejected(self):
+        user_obj = model.User.get(factories.User()["id"])
+        mailer.create_reset_key(user_obj)
+        with mock.patch("ckan.lib.mailer.time", return_value=time.time() + 61):
+            assert not mailer.verify_reset_link(user_obj, user_obj.reset_key)
+
+    def test_password_change_clears_key(self):
+        user_obj = model.User.get(factories.User()["id"])
+        mailer.create_reset_key(user_obj)
+        user_obj = model.User.get(user_obj.id)
+        user_obj.password = "NewPassword123"
+        assert user_obj.reset_key == ""

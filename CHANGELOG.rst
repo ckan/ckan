@@ -9,6 +9,42 @@ Changelog
 
 .. towncrier release notes start
 
+v.2.11.8 2026-12-16
+===================
+
+Migration notes
+---------------
+
+- The minimum Python version for this version is **Python 3.11**. It has been tested up
+  to Python 3.14
+
+
+Security fixes
+--------------
+
+- `GHSA-4wqx-fh63-wx7x (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-4wqx-fh63-wx7x>`_: Datastore resource id enumeration
+- `GHSA-7m3v-8r5r-v852 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-7m3v-8r5r-v852>`_: Password reset keys expiration
+- `GHSA-7p6v-5cmr-h4rr (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-7p6v-5cmr-h4rr>`_: Authorization bypass in CKAN `datastore_search_sql` via type-cast reference hiding
+- `GHSA-mq48-4fp8-3j4r (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-mq48-4fp8-3j4r>`_: XSS via uploaded resources 
+
+Bugfixes
+--------
+
+- Fallback to None to prevent KeyError in default_extras_schema when validating
+  extras without an explicit id (`#9523
+  <https://github.com/ckan/ckan/pull/9523>`_)
+- Keep the paragraph breaks in the invite and reset-password emails. (`#9546
+  <https://github.com/ckan/ckan/pull/9546>`_)
+- Don't crash when input data contains non-schema list of dicts fields (`#9635
+  <https://github.com/ckan/ckan/pull/9635>`_)
+- Fix the tracking middleware error log, which raised a logging error instead
+  of showing the exception. (`#9640 <https://github.com/ckan/ckan/pull/9640>`_)
+- Preserve Unicode characters in the DataTables view. (`#9652
+  <https://github.com/ckan/ckan/pull/9652>`_)
+- Column filter inputs in the DataTables view now have accessible names.
+  (`#9659 <https://github.com/ckan/ckan/pull/9659>`_)
+
+
 v.2.11.7 2026-10-28
 ===================
 

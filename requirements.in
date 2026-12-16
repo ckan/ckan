@@ -15,7 +15,7 @@ Flask-WTF==1.2.1
 greenlet==3.3.1
 Jinja2==3.1.6
 lxml==6.1.1
-Markdown==3.10.2
+Markdown==3.11.4
 msgspec==0.20.0
 nh3==0.3.6
 packaging==24.1
