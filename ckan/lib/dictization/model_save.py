@@ -468,6 +468,9 @@ def user_dict_save(
 
     if 'password' in user_dict and not len(user_dict['password']):
         del user_dict['password']
+    user_dict.pop('reset_key', None)
+    if '_password' in user_dict:
+        user_dict['reset_key'] = ''
 
     user = d.table_dict_save(
         user_dict,
