@@ -115,3 +115,121 @@ NODE_TYPE_ALLOWLIST = {
     "String",
     "BitString",
 }
+
+'''
+# typtype: typtype is b for a base type, c for a composite type (e.g., a table's row
+# type), d for a domain, e for an enum type, p for a pseudo-type, r for a range type,
+# or m for a multirange type.
+# typcategory: https://www.postgresql.org/docs/current/catalog-pg-type.html#CATALOG-TYPCATEGORY-TABLE
+    select typname, typtype, typcategory from pg_type where typcategory in (
+    'G', 'D', 'R', 'B', 'S', 'V', 'T', 'U', 'I', 'N')
+       and typtype in ('b', 'm', 'r')
+       and not (typname like 'pg_%')
+       and not (typname like 'reg%')
+       and typname not in (
+           'tid', 'xid', 'cid', 'xid8', 'txid_snapshot', 'oid',
+           'sql_identifier', 'aclitem', 'refcursor')
+    order by typname;
+# includes some postgis and hash types
+'''
+
+TYPE_CAST_ALLOWLIST = {
+    "bit",
+    "bool",
+    "box",
+    "box2d",
+    "box2df",
+    "box3d",
+    "bpchar",
+    "bytea",
+    "cidr",
+    "circle",
+    "crc32",
+    "date",
+    "datemultirange",
+    "daterange",
+    "float4",
+    "float8",
+    "geography",
+    "geometry",
+    "gidx",
+    "gtsvector",
+    "inet",
+    "int2",
+    "int4",
+    "int4multirange",
+    "int4range",
+    "int8",
+    "int8multirange",
+    "int8range",
+    "interval",
+    "json",
+    "jsonb",
+    "jsonpath",
+    "line",
+    "lseg",
+    "macaddr",
+    "macaddr8",
+    "md5hash",
+    "money",
+    "name",
+    "numeric",
+    "nummultirange",
+    "numrange",
+    "path",
+    "point",
+    "polygon",
+    "sha1",
+    "sha224",
+    "sha256",
+    "sha384",
+    "sha512",
+    "spheroid",
+    "text",
+    "time",
+    "timestamp",
+    "timestamptz",
+    "timetz",
+    "tsmultirange",
+    "tsquery",
+    "tsrange",
+    "tstzmultirange",
+    "tstzrange",
+    "tsvector",
+    "uuid",
+    "varbit",
+    "varchar",
+    "xml",
+}
+
+# ref https://doxygen.postgresql.org/primnodes_8h_source.html line 1542
+# typedef enum SQLValueFunctionOp
+# {
+#     SVFOP_CURRENT_DATE,
+#     SVFOP_CURRENT_TIME,
+#     SVFOP_CURRENT_TIME_N,
+#     SVFOP_CURRENT_TIMESTAMP,
+#     SVFOP_CURRENT_TIMESTAMP_N,
+#     SVFOP_LOCALTIME,
+#     SVFOP_LOCALTIME_N,
+#     SVFOP_LOCALTIMESTAMP,
+#     SVFOP_LOCALTIMESTAMP_N,
+#     SVFOP_CURRENT_ROLE,
+#     SVFOP_CURRENT_USER,
+#     SVFOP_USER,
+#     SVFOP_SESSION_USER,
+#     SVFOP_CURRENT_CATALOG,
+#     SVFOP_CURRENT_SCHEMA,
+# } SQLValueFunctionOp;
+
+SQL_VALUE_FUNCTION_ALLOWLIST = {
+    "SVFOP_CURRENT_DATE",
+    "SVFOP_CURRENT_TIME",
+    "SVFOP_CURRENT_TIME_N",
+    "SVFOP_CURRENT_TIMESTAMP",
+    "SVFOP_CURRENT_TIMESTAMP_N",
+    "SVFOP_LOCALTIME",
+    "SVFOP_LOCALTIME_N",
+    "SVFOP_LOCALTIMESTAMP",
+    "SVFOP_LOCALTIMESTAMP_N",
+}
