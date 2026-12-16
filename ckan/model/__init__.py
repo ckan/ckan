@@ -79,9 +79,6 @@ from ckan.model.vocabulary import (
     VOCABULARY_NAME_MAX_LENGTH,
     VOCABULARY_NAME_MIN_LENGTH,
 )
-from ckan.model.term_translation import (
-    term_translation_table,
-)
 from ckan.model.follower import (
     UserFollowingUser,
     UserFollowingDataset,
@@ -125,7 +122,7 @@ __all__ = [
     "PackageRelationship", "package_relationship_table",
     "TaskStatus", "task_status_table",
     "Vocabulary", "VOCABULARY_NAME_MAX_LENGTH", "VOCABULARY_NAME_MIN_LENGTH",
-    "term_translation_table", "UserFollowingUser", "UserFollowingDataset",
+    "UserFollowingUser", "UserFollowingDataset",
     "UserFollowingGroup", "system_info_table", "SystemInfo",
     "get_system_info", "set_system_info", "delete_system_info",
     "DomainObjectOperation", "DomainObject", "Dashboard", "ApiToken",
