@@ -209,6 +209,9 @@ def download(package_type: str,
             resp = flask.send_file(filepath, download_name=filename)
             if mimetype:
                 resp.headers['Content-Type'] = mimetype
+
+        resp.headers.update(files.base.UNTRUSTED_CONTENT_HEADERS)
+
         signals.resource_download.send(resource_id)
         return resp
 
