@@ -490,6 +490,8 @@ class TestUser(object):
         user_obj = helpers.model.User.by_name(user["name"])  # Update user_obj
 
         assert key != user_obj.reset_key
+        assert user_obj.reset_key == ""
+        app.post(offset, data=params, status=403)
 
     def test_password_reset_correct_password(self, app, user):
         """
