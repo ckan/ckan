@@ -1,11 +1,12 @@
-# Nepali translations for ckan.
+# Translations template for ckan.
 # Copyright (C) 2026 ORGANIZATION
 # This file is distributed under the same license as the ckan project.
 # FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
-#
+# 
 # Translators:
 # Adrià Mercader <amercadero@gmail.com>, 2026
 # Saroj Dhakal <lotusnagarkot@gmail.com>, 2026
+# 
 #, fuzzy
 msgid ""
 msgstr ""
@@ -14,13 +15,13 @@ msgstr ""
 "POT-Creation-Date: 2026-07-22 12:49+0300\n"
 "PO-Revision-Date: 2026-06-12 13:00+0000\n"
 "Last-Translator: Saroj Dhakal <lotusnagarkot@gmail.com>, 2026\n"
-"Language: ne\n"
 "Language-Team: Nepali (https://app.transifex.com/okfn/teams/11162/ne/)\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
+"Language: ne\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #: ckan/authz.py:247
 #, python-format
@@ -350,7 +351,8 @@ msgstr "तपाईँले यो सङ्गठनमा डेटासे
 
 #: ckan/logic/validators.py:101 ckan/logic/validators.py:792
 #, python-format
-msgid "Cannot change value of key from %(old)s to %(new)s. This key is read-only"
+msgid ""
+"Cannot change value of key from %(old)s to %(new)s. This key is read-only"
 msgstr ""
 
 #: ckan/logic/validators.py:133
@@ -463,8 +465,8 @@ msgstr "नाम अधिकतम %i क्यारेक्टर लाम
 
 #: ckan/logic/validators.py:403
 msgid ""
-"Must be purely lowercase alphanumeric (ascii) characters and these "
-"symbols: -_"
+"Must be purely lowercase alphanumeric (ascii) characters and these symbols: "
+"-_"
 msgstr ""
 
 #: ckan/logic/validators.py:427
@@ -508,8 +510,8 @@ msgstr "ट्याग \"%s\" लम्बाइ अधिकतम %i भन�
 #: ckan/logic/validators.py:506
 #, python-format
 msgid ""
-"Tag \"%s\" can only contain alphanumeric characters, spaces (\" \"), "
-"hyphens (\"-\"), underscores (\"_\") or dots (\".\")"
+"Tag \"%s\" can only contain alphanumeric characters, spaces (\" \"), hyphens"
+" (\"-\"), underscores (\"_\") or dots (\".\")"
 msgstr ""
 
 #: ckan/logic/validators.py:516
@@ -1299,9 +1301,9 @@ msgstr "स्रोतहरू पुन: क्रमबद्ध गर्�
 
 #: ckan/public-midnight-blue/base/javascript/modules/resource-reorder.js:42
 msgid ""
-"You can rearrange the resources by dragging them using the arrow icon. "
-"Drag the resource to the right and place it to the desired location on "
-"the list. When you are done, click the \"Save order\" -button."
+"You can rearrange the resources by dragging them using the arrow icon. Drag "
+"the resource to the right and place it to the desired location on the list. "
+"When you are done, click the \"Save order\" -button."
 msgstr ""
 
 #: ckan/public-midnight-blue/base/javascript/modules/resource-reorder.js:64
@@ -1585,18 +1587,17 @@ msgstr "CKAN कन्फिग विकल्प"
 #: ckan/templates/admin/config.html:51
 #, python-format
 msgid ""
-"<p><strong>Site Title:</strong> This is the title of this CKAN instance "
-"It appears in various places throughout CKAN.</p> <p><strong>Custom "
+"<p><strong>Site Title:</strong> This is the title of this CKAN instance It "
+"appears in various places throughout CKAN.</p> <p><strong>Custom "
 "Stylesheet:</strong> Define an alternative main CSS file.</p> "
 "<p><strong>Site Tag Logo:</strong> This is the logo that appears in the "
-"header of all the CKAN instance templates.</p> <p><strong>About:</strong>"
-" This text will appear on this CKAN instances <a "
-"href=\"%(about_url)s\">about page</a>.</p> <p><strong>Intro "
-"Text:</strong> This text will appear on this CKAN instances <a "
-"href=\"%(home_url)s\">home page</a> as a welcome to visitors.</p> "
-"<p><strong>Custom CSS:</strong> This is a block of CSS that appears in "
-"<code>&lt;head&gt;</code> tag of every page. If you wish to customize the"
-" templates more fully we recommend <a href=\"%(docs_url)s\" "
+"header of all the CKAN instance templates.</p> <p><strong>About:</strong> "
+"This text will appear on this CKAN instances <a href=\"%(about_url)s\">about"
+" page</a>.</p> <p><strong>Intro Text:</strong> This text will appear on this"
+" CKAN instances <a href=\"%(home_url)s\">home page</a> as a welcome to "
+"visitors.</p> <p><strong>Custom CSS:</strong> This is a block of CSS that "
+"appears in <code>&lt;head&gt;</code> tag of every page. If you wish to "
+"customize the templates more fully we recommend <a href=\"%(docs_url)s\" "
 "target=\"_blank\" rel=\"noreferrer\">reading the documentation</a>.</p>"
 msgstr ""
 
@@ -1628,10 +1629,10 @@ msgstr "CKAN प्रबन्ध गर्नुहोस्"
 #: ckan/templates/admin/index.html:80
 #, python-format
 msgid ""
-"<p>As a sysadmin user you have full control over this CKAN instance. "
-"Proceed with care!</p> <p>For guidance on using sysadmin features, see "
-"the CKAN <a href=\"%(docs_url)s\" target=\"_blank\" "
-"rel=\"noreferrer\">sysadmin guide</a></p>"
+"<p>As a sysadmin user you have full control over this CKAN instance. Proceed"
+" with care!</p> <p>For guidance on using sysadmin features, see the CKAN <a "
+"href=\"%(docs_url)s\" target=\"_blank\" rel=\"noreferrer\">sysadmin "
+"guide</a></p>"
 msgstr ""
 
 #: ckan/templates/admin/trash.html:13 ckan/views/admin.py:130
@@ -1643,7 +1644,8 @@ msgid "Purge all"
 msgstr "सबै सफा गर्नुहोस्"
 
 #: ckan/templates/admin/trash.html:32
-msgid "Purge deleted datasets, organizations or groups forever and irreversibly."
+msgid ""
+"Purge deleted datasets, organizations or groups forever and irreversibly."
 msgstr ""
 
 #: ckan/templates/admin/snippets/confirm_delete.html:3
@@ -1755,11 +1757,11 @@ msgstr "चयन गर्नुहोस्"
 #, python-format
 msgid ""
 "Dear %(user_name)s, You have been invited to %(site_title)s. A user has "
-"already been created for you with the username %(user_name)s. You can "
-"change it later. You have been added to the %(group_type)s "
-"%(group_title)s with the following role: %(role_name)s. To accept this "
-"invite, please reset your password at: %(reset_link)s Have a nice day. --"
-" Message sent by %(site_title)s (%(site_url)s)"
+"already been created for you with the username %(user_name)s. You can change"
+" it later. You have been added to the %(group_type)s %(group_title)s with "
+"the following role: %(role_name)s. To accept this invite, please reset your "
+"password at: %(reset_link)s Have a nice day. -- Message sent by "
+"%(site_title)s (%(site_url)s)"
 msgstr ""
 
 #: ckan/templates/emails/invite_user_subject.txt:1
@@ -1770,8 +1772,8 @@ msgstr "%(site_title)s का लागि निमन्त्रणा गर
 #: ckan/templates/emails/reset_password.txt:1
 #, python-format
 msgid ""
-"Dear %(user_name)s, You have requested your password on %(site_title)s to"
-" be reset. Please click the following link to confirm this request: "
+"Dear %(user_name)s, You have requested your password on %(site_title)s to be"
+" reset. Please click the following link to confirm this request: "
 "%(reset_link)s Have a nice day. -- Message sent by %(site_title)s "
 "(%(site_url)s)"
 msgstr ""
@@ -1879,7 +1881,8 @@ msgstr "घट्दो नाम"
 msgid "There are currently no groups for this site."
 msgstr "यो साइटका लागि हाल कुनै समूहहरू छैनन् ।"
 
-#: ckan/templates/group/index.html:32 ckan/templates/organization/index.html:31
+#: ckan/templates/group/index.html:32
+#: ckan/templates/organization/index.html:31
 msgid "How about creating one?"
 msgstr "एउटा सिर्जना गर्दा कस्तो होला?"
 
@@ -1900,7 +1903,8 @@ msgstr "CSV"
 
 #: ckan/templates/group/manage_members.html:16
 #: ckan/templates/group/member_new.html:63
-#: ckan/templates/group/member_new.html:67 ckan/templates/group/members.html:13
+#: ckan/templates/group/member_new.html:67
+#: ckan/templates/group/members.html:13
 #: ckan/templates/organization/manage_members.html:23
 #: ckan/templates/organization/member_new.html:65
 #: ckan/templates/organization/member_new.html:69
@@ -1959,8 +1963,8 @@ msgstr "अवस्थित प्रयोगकर्ता"
 #: ckan/templates/package/collaborators/collaborator_new.html:23
 msgid "If you wish to add an existing user, search for their username below."
 msgstr ""
-"यदि तपाईँले अवस्थित प्रयोगकर्ता थप्न चाहनुहुन्छ भने, तिनीहरूको "
-"प्रयोगकर्ता नाम तल खोजी गर्नुहोस् ।"
+"यदि तपाईँले अवस्थित प्रयोगकर्ता थप्न चाहनुहुन्छ भने, तिनीहरूको प्रयोगकर्ता "
+"नाम तल खोजी गर्नुहोस् ।"
 
 #: ckan/templates/group/member_new.html:32
 #: ckan/templates/organization/member_new.html:34
@@ -1988,8 +1992,8 @@ msgstr "नयाँ प्रयोगकर्ता"
 #: ckan/templates/organization/member_new.html:53
 msgid "If you wish to invite a new user, enter their email address."
 msgstr ""
-"यदि तपाईँ नयाँ प्रयोगकर्तालाई आमन्त्रण गर्न चाहनुहुन्छ भने, तिनीहरूको "
-"इमेल ठेगाना प्रविष्ट गर्नुहोस् ।"
+"यदि तपाईँ नयाँ प्रयोगकर्तालाई आमन्त्रण गर्न चाहनुहुन्छ भने, तिनीहरूको इमेल "
+"ठेगाना प्रविष्ट गर्नुहोस् ।"
 
 #: ckan/templates/group/member_new.html:54
 #: ckan/templates/organization/member_new.html:56
@@ -2131,10 +2135,10 @@ msgstr "समूहहरू के हुन्?"
 
 #: ckan/templates/group/snippets/helper.html:19
 msgid ""
-"You can use CKAN Groups to create and manage collections of datasets. "
-"This could be to catalogue datasets for a particular project or team, or "
-"on a particular theme, or as a very simple way to help people find and "
-"search your own published datasets."
+"You can use CKAN Groups to create and manage collections of datasets. This "
+"could be to catalogue datasets for a particular project or team, or on a "
+"particular theme, or as a very simple way to help people find and search "
+"your own published datasets."
 msgstr ""
 
 #: ckan/templates/group/snippets/info.html:19
@@ -2157,23 +2161,22 @@ msgstr "स्वागत छ"
 
 #: ckan/templates/home/snippets/about_text.html:1
 msgid ""
-"<p>CKAN is the world’s leading open-source data portal platform.</p> "
-"<p>CKAN is a complete out-of-the-box software solution that makes data "
-"accessible and usable – by providing tools to streamline publishing, "
-"sharing, finding and using data (including storage of data and provision "
-"of robust data APIs). CKAN is aimed at data publishers (national and "
-"regional governments, companies and organizations) wanting to make their "
-"data open and available.</p> <p>CKAN is used by governments and user "
-"groups worldwide and powers a variety of official and community data "
-"portals including portals for local, national and international "
-"government, such as the UK’s <a "
+"<p>CKAN is the world’s leading open-source data portal platform.</p> <p>CKAN"
+" is a complete out-of-the-box software solution that makes data accessible "
+"and usable – by providing tools to streamline publishing, sharing, finding "
+"and using data (including storage of data and provision of robust data "
+"APIs). CKAN is aimed at data publishers (national and regional governments, "
+"companies and organizations) wanting to make their data open and "
+"available.</p> <p>CKAN is used by governments and user groups worldwide and "
+"powers a variety of official and community data portals including portals "
+"for local, national and international government, such as the UK’s <a "
 "href=\"https://data.gov.uk\">data.gov.uk</a> and the United States <a "
-"href=\"https://catalog.data.gov/\">catalog.data.gov</a>, the Brazilian <a"
-" href=\"https://dados.gov.br/\">dados.gov.br</a>, Dutch and Netherland "
+"href=\"https://catalog.data.gov/\">catalog.data.gov</a>, the Brazilian <a "
+"href=\"https://dados.gov.br/\">dados.gov.br</a>, Dutch and Netherland "
 "government portals, as well as city and municipal sites in the US, UK, "
 "Argentina, Finland and elsewhere.</p> <p>CKAN: <a "
-"href=\"https://ckan.org/\">https://ckan.org/</a><br /> CKAN Showcases: <a"
-" href=\"https://ckan.org/showcase\">https://ckan.org/showcase</a><br /> "
+"href=\"https://ckan.org/\">https://ckan.org/</a><br /> CKAN Showcases: <a "
+"href=\"https://ckan.org/showcase\">https://ckan.org/showcase</a><br /> "
 "Features overview: <a "
 "href=\"https://ckan.org/features/\">https://ckan.org/features/</a></p>"
 msgstr ""
@@ -2184,8 +2187,8 @@ msgstr "CKAN मा स्वागत छ"
 
 #: ckan/templates/home/snippets/promoted.html:10
 msgid ""
-"This is a nice introductory paragraph about CKAN or the site in general. "
-"We don't have any copy to go here yet but soon we will"
+"This is a nice introductory paragraph about CKAN or the site in general. We "
+"don't have any copy to go here yet but soon we will"
 msgstr ""
 
 #: ckan/templates/home/snippets/promoted.html:19
@@ -2252,9 +2255,9 @@ msgstr "अनुकूल"
 #: ckan/templates/macros/form/markdown.html:31
 #, python-format
 msgid ""
-"You can use <a href=\"#markdown\" title=\"Markdown quick reference\" "
-"data-bs-toggle=\"popover\" data-bs-content=\"%(markdown_tooltip)s\" data-"
-"bs-html=\"true\">Markdown formatting</a> here"
+"You can use <a href=\"#markdown\" title=\"Markdown quick reference\" data-"
+"bs-toggle=\"popover\" data-bs-content=\"%(markdown_tooltip)s\" data-bs-"
+"html=\"true\">Markdown formatting</a> here"
 msgstr ""
 
 #: ckan/templates/macros/form/required_message.html:11
@@ -2378,8 +2381,8 @@ msgid ""
 "<p><strong>Admin:</strong> Can add/edit and delete datasets, as well as "
 "manage organization members.</p> <p><strong>Editor:</strong> Can add and "
 "edit datasets, but not manage organization members.</p> "
-"<p><strong>Member:</strong> Can view the organization's private datasets,"
-" but not add new datasets.</p>"
+"<p><strong>Member:</strong> Can view the organization's private datasets, "
+"but not add new datasets.</p>"
 msgstr ""
 
 #: ckan/templates/organization/new.html:3
@@ -2401,8 +2404,8 @@ msgstr "सङ्गठनहरू के हुन्?"
 #: ckan/templates/organization/snippets/helper.html:20
 msgid ""
 "CKAN Organizations are used to create, manage and publish collections of "
-"datasets. Users can have different roles within an Organization, "
-"depending on their level of authorisation to create, edit and publish."
+"datasets. Users can have different roles within an Organization, depending "
+"on their level of authorisation to create, edit and publish."
 msgstr ""
 
 #: ckan/templates/organization/snippets/info.html:41
@@ -2419,9 +2422,8 @@ msgstr "मेरो संगठनको बारेमा थोरै ज�
 
 #: ckan/templates/organization/snippets/organization_form.html:40
 msgid ""
-"Are you sure you want to delete this Organization? Note*: Deleting cannot"
-" be performed while public or private datasets belong to this "
-"organization."
+"Are you sure you want to delete this Organization? Note*: Deleting cannot be"
+" performed while public or private datasets belong to this organization."
 msgstr ""
 
 #: ckan/templates/organization/snippets/organization_form.html:43
@@ -2446,9 +2448,9 @@ msgstr "डाटासेटहरू के हुन्?"
 
 #: ckan/templates/package/base_form_page.html:22
 msgid ""
-"A CKAN Dataset is a collection of data resources (such as files), "
-"together with a description and other information, at a fixed URL. "
-"Datasets are what users see when searching for data."
+"A CKAN Dataset is a collection of data resources (such as files), together "
+"with a description and other information, at a fixed URL. Datasets are what "
+"users see when searching for data."
 msgstr ""
 
 #: ckan/templates/package/confirm_delete.html:12
@@ -2617,9 +2619,9 @@ msgstr "साइट प्रशासकहरूले सान्दर्�
 
 #: ckan/templates/package/resource_read.html:119
 msgid ""
-"If a view requires the DataStore, the DataStore plugin may not be "
-"enabled, or the data may not have been pushed to the DataStore, or the "
-"DataStore hasn't finished processing the data yet"
+"If a view requires the DataStore, the DataStore plugin may not be enabled, "
+"or the data may not have been pushed to the DataStore, or the DataStore "
+"hasn't finished processing the data yet"
 msgstr ""
 
 #: ckan/templates/package/resource_read.html:141
@@ -2687,8 +2689,8 @@ msgstr "यो संसाधानमा कुनै दृश्य छै�
 #: ckan/templates/package/snippets/resources_list.html:28
 #, python-format
 msgid ""
-"<p class=\"empty\">This dataset has no data, <a href=\"%(url)s\">why not "
-"add some?</a></p>"
+"<p class=\"empty\">This dataset has no data, <a href=\"%(url)s\">why not add"
+" some?</a></p>"
 msgstr ""
 
 #: ckan/templates/package/search.html:29
@@ -2748,16 +2750,15 @@ msgstr "उपलब्ध भूमिकाहरू के के हुन�
 
 #: ckan/templates/package/collaborators/collaborator_new.html:68
 msgid ""
-"<p><strong>Admin:</strong> In addition to managing the dataset, admins "
-"can add and remove collaborators from a dataset.</p>"
+"<p><strong>Admin:</strong> In addition to managing the dataset, admins can "
+"add and remove collaborators from a dataset.</p>"
 msgstr ""
 
 #: ckan/templates/package/collaborators/collaborator_new.html:72
 msgid ""
-"<p><strong>Editor:</strong> Editors can edit the dataset and its "
-"resources, as well accessing the dataset if private.</p> "
-"<p><strong>Member:</strong> Members can access the dataset if private, "
-"but not edit it.</p>"
+"<p><strong>Editor:</strong> Editors can edit the dataset and its resources, "
+"as well accessing the dataset if private.</p> <p><strong>Member:</strong> "
+"Members can access the dataset if private, but not edit it.</p>"
 msgstr ""
 
 #: ckan/templates/package/collaborators/collaborators.html:7
@@ -2894,12 +2895,11 @@ msgstr "सक्रिय"
 
 #: ckan/templates/package/snippets/package_form.html:33
 msgid ""
-"The <i>data license</i> you select above only applies to the contents of "
-"any resource files that you add to this dataset. By submitting this form,"
-" you agree to release the <i>metadata</i> values that you enter into the "
-"form under the <a "
-"href=\"http://opendatacommons.org/licenses/odbl/1-0/\">Open Database "
-"License</a>."
+"The <i>data license</i> you select above only applies to the contents of any"
+" resource files that you add to this dataset. By submitting this form, you "
+"agree to release the <i>metadata</i> values that you enter into the form "
+"under the <a href=\"http://opendatacommons.org/licenses/odbl/1-0/\">Open "
+"Database License</a>."
 msgstr ""
 
 #: ckan/templates/package/snippets/package_form.html:44
@@ -2969,8 +2969,7 @@ msgstr "उदाहरण: CSV, XML वा JSON"
 #: ckan/templates/package/snippets/resource_form.html:48
 msgid "This will be guessed automatically. Leave blank if you wish"
 msgstr ""
-"यो स्वचालित रूपमा अनुमान गरिनेछ। यदि तपाईँले चाहनुहुन्छ भने खाली "
-"छोड्नुहोस्"
+"यो स्वचालित रूपमा अनुमान गरिनेछ। यदि तपाईँले चाहनुहुन्छ भने खाली छोड्नुहोस्"
 
 #: ckan/templates/package/snippets/resource_form.html:59
 msgid "eg. 2012-06-05"
@@ -3240,8 +3239,8 @@ msgstr "<p class=\"extra\">कृपया अर्को खोजी प्�
 
 #: ckan/templates/snippets/search_form.html:87
 msgid ""
-"<p id=\"search-error\"><strong>There was an error while "
-"searching.</strong> Please try again.</p>"
+"<p id=\"search-error\"><strong>There was an error while searching.</strong> "
+"Please try again.</p>"
 msgstr ""
 
 #: ckan/templates/snippets/search_result_text.html:15
@@ -3338,7 +3337,8 @@ msgstr "ट्याग: {name} सँग डाटासेट खोजी ग
 msgid "Loading..."
 msgstr "लोड हुँदैछ..."
 
-#: ckan/templates/user/api_tokens.html:12 ckan/templates/user/read_base.html:26
+#: ckan/templates/user/api_tokens.html:12
+#: ckan/templates/user/read_base.html:26
 msgid "API Tokens"
 msgstr "एपीआई टोकन"
 
@@ -3396,7 +3396,8 @@ msgid "Account Info"
 msgstr "खाता सूचना"
 
 #: ckan/templates/user/edit.html:19
-msgid "Your profile lets other CKAN users know about who you are and what you do."
+msgid ""
+"Your profile lets other CKAN users know about who you are and what you do."
 msgstr ""
 
 #: ckan/templates/user/edit_user_form.html:10
@@ -3441,8 +3442,8 @@ msgstr "प्रयोगकर्ता पुन: सक्रिय पा�
 
 #: ckan/templates/user/edit_user_form.html:33
 msgid ""
-"This account is deactivated, if you want to reactivate it, please click "
-"on checkbox."
+"This account is deactivated, if you want to reactivate it, please click on "
+"checkbox."
 msgstr ""
 
 #: ckan/templates/user/edit_user_form.html:43
@@ -3599,8 +3600,8 @@ msgstr "पासवर्ड रिसेट गर्नुहोस्"
 #: ckan/templates/user/perform_reset.html:22
 msgid "You can also change username. It can not be modified later."
 msgstr ""
-"तपाईँले प्रयोगकर्ता नाम पनि परिवर्तन गर्न सक्नुहुन्छ । यसलाई पछि "
-"परिमार्जन गर्न सकिँदैन ।"
+"तपाईँले प्रयोगकर्ता नाम पनि परिवर्तन गर्न सक्नुहुन्छ । यसलाई पछि परिमार्जन "
+"गर्न सकिँदैन ।"
 
 #: ckan/templates/user/perform_reset.html:30
 msgid "Update Password"
@@ -3613,7 +3614,8 @@ msgstr "यसले कसरी काम गर्छ?"
 
 #: ckan/templates/user/perform_reset.html:46
 msgid "Simply enter a new password and we'll update your account"
-msgstr "नयाँ पासवर्ड प्रविष्ट गर्नुहोस् र हामी तपाईँको खाता अद्यावधिक गर्नेछौँ"
+msgstr ""
+"नयाँ पासवर्ड प्रविष्ट गर्नुहोस् र हामी तपाईँको खाता अद्यावधिक गर्नेछौँ"
 
 #: ckan/templates/user/read.html:27
 msgid "User hasn't created any datasets."
@@ -3642,8 +3644,8 @@ msgstr "रिसेट अनुरोध गर्नुहोस्"
 
 #: ckan/templates/user/request_reset.html:44
 msgid ""
-"Enter your email address or username into the box and we will send you an"
-" email with a link to enter a new password."
+"Enter your email address or username into the box and we will send you an "
+"email with a link to enter a new password."
 msgstr ""
 
 #: ckan/templates/user/snippets/api_token_create_form.html:14
@@ -4164,8 +4166,8 @@ msgstr ""
 
 #: ckan/views/user.py:736
 msgid ""
-"A reset link has been emailed to you (unless the account specified does "
-"not exist)"
+"A reset link has been emailed to you (unless the account specified does not "
+"exist)"
 msgstr ""
 
 #: ckan/views/user.py:758
@@ -4265,8 +4267,8 @@ msgstr "सुरु मिति अन्त्य मिति भन्द�
 
 #: ckanext/activity/logic/action.py:776
 msgid ""
-"No activities found matching the specified criteria. Please provide "
-"either start_date and end_date or offset_days."
+"No activities found matching the specified criteria. Please provide either "
+"start_date and end_date or offset_days."
 msgstr ""
 
 #: ckanext/activity/logic/action.py:819 ckanext/activity/logic/action.py:850
@@ -4324,8 +4326,8 @@ msgstr "एक महिना भन्दा पुरानो क्रि�
 #, python-brace-format
 msgid "Delete {count} activities older than a month? This cannot be undone."
 msgstr ""
-"{count} गतिविधिहरु एक महिना भन्दा पुरानो मेटाउने? यो पूर्वस्थितिमा "
-"फर्काउन सकिँदैन ।"
+"{count} गतिविधिहरु एक महिना भन्दा पुरानो मेटाउने? यो पूर्वस्थितिमा फर्काउन "
+"सकिँदैन ।"
 
 #: ckanext/activity/templates/admin/activities.html:36
 msgid "Delete activities older than a year"
@@ -4335,8 +4337,8 @@ msgstr "एक वर्ष भन्दा पुरानो क्रिय�
 #, python-brace-format
 msgid "Delete {count} activities older than a year? This cannot be undone."
 msgstr ""
-"{count} गतिविधिहरु एक बर्ष भन्दा पुरानो मेटाउने? यो पूर्वस्थितिमा फर्काउन"
-" सकिँदैन ।"
+"{count} गतिविधिहरु एक बर्ष भन्दा पुरानो मेटाउने? यो पूर्वस्थितिमा फर्काउन "
+"सकिँदैन ।"
 
 #: ckanext/activity/templates/admin/activities.html:47
 msgid "Delete all activities"
@@ -4353,8 +4355,8 @@ msgstr "सबै मेट्नुहोस्"
 
 #: ckanext/activity/templates/admin/activities.html:68
 msgid ""
-"Purge activity stream entries by age. Each option shows how many "
-"activities would be deleted. Purging is irreversible."
+"Purge activity stream entries by age. Each option shows how many activities "
+"would be deleted. Purging is irreversible."
 msgstr ""
 
 #: ckanext/activity/templates-midnight-blue/group/activity_stream.html:3
@@ -4447,9 +4449,9 @@ msgstr "%(timestamp)s मा, %(username)s:"
 #: ckanext/activity/templates/package/resource_history.html:10
 #, python-format
 msgid ""
-"You're currently viewing an old version of this dataset. Data files may "
-"not match the old version of the metadata. <a href=\"%(url)s\">View the "
-"current version</a>."
+"You're currently viewing an old version of this dataset. Data files may not "
+"match the old version of the metadata. <a href=\"%(url)s\">View the current "
+"version</a>."
 msgstr ""
 
 #: ckanext/activity/templates-midnight-blue/snippets/activity_stream.html:13
@@ -4609,8 +4611,7 @@ msgstr "{actor}ले {dataset} बाट {resource}स्रोत मेट्
 #: ckanext/activity/templates/snippets/activities/deleted_resource_view.html:9
 #, python-brace-format
 msgid ""
-"{actor} deleted resource view \"{view_title}\" for resource "
-"{resource_link}"
+"{actor} deleted resource view \"{view_title}\" for resource {resource_link}"
 msgstr ""
 
 #: ckanext/activity/templates-midnight-blue/snippets/activities/fallback.html:17
@@ -4739,8 +4740,7 @@ msgstr "{pkg_link} बाट लेखक हटाइयो"
 #: ckanext/activity/templates/snippets/organization_changes/no_change.html:3
 msgid "No fields were updated. See the metadata diff for more details."
 msgstr ""
-"कुनै पनि फाँटहरू अद्यावधिक गरिएन । थप विवरणका लागि मेटाडाटा फरक "
-"हेर्नुहोस् ।"
+"कुनै पनि फाँटहरू अद्यावधिक गरिएन । थप विवरणका लागि मेटाडाटा फरक हेर्नुहोस् ।"
 
 #: ckanext/activity/templates-midnight-blue/snippets/changes/author_email.html:6
 #: ckanext/activity/templates/snippets/changes/author_email.html:6
@@ -4775,7 +4775,8 @@ msgstr "{pkg_link} बाट {resource_link} मेटिएको संसा�
 #: ckanext/activity/templates/snippets/changes/extension_fields.html:3
 #, python-brace-format
 msgid "Changed value of field <q>{key}</q> to <q>{value}</q> in {pkg_link}"
-msgstr "{pkg_link} मा फाँटको मान <q>{key}</q> लाई <q>{value}</q> मा परिवर्तन गरियो"
+msgstr ""
+"{pkg_link} मा फाँटको मान <q>{key}</q> लाई <q>{value}</q> मा परिवर्तन गरियो"
 
 #: ckanext/activity/templates-midnight-blue/snippets/changes/extra_fields.html:5
 #: ckanext/activity/templates/snippets/changes/extra_fields.html:5
@@ -4826,8 +4827,7 @@ msgstr ""
 #, python-brace-format
 msgid "Changed value of field <q>{key}</q> to <q>{new_val}</q> in {pkg_link}"
 msgstr ""
-"{pkg_link} मा फाँटको मान <q>{key}</q> लाई <q>{new_val}</q> मा परिवर्तन "
-"गरियो"
+"{pkg_link} मा फाँटको मान <q>{key}</q> लाई <q>{new_val}</q> मा परिवर्तन गरियो"
 
 #: ckanext/activity/templates-midnight-blue/snippets/changes/extra_fields.html:59
 #: ckanext/activity/templates/snippets/changes/extra_fields.html:59
@@ -5013,8 +5013,8 @@ msgstr "{pkg_link} मा {resource_link} स्रोतबाट वर्ण�
 #, python-brace-format
 msgid ""
 "Updated description of resource {resource_link} in {pkg_link} from <br "
-"class=\"line-height2\"><blockquote>{old_desc}</blockquote> to <br class"
-"=\"line-height2\"><blockquote>{new_desc}</blockquote>"
+"class=\"line-height2\"><blockquote>{old_desc}</blockquote> to <br "
+"class=\"line-height2\"><blockquote>{new_desc}</blockquote>"
 msgstr ""
 
 #: ckanext/activity/templates-midnight-blue/snippets/changes/resource_extras.html:5
@@ -5046,7 +5046,8 @@ msgstr "{pkg_link} मा स्रोत {resource_link} बाट फाँट
 #: ckanext/activity/templates-midnight-blue/snippets/changes/resource_extras.html:59
 #: ckanext/activity/templates/snippets/changes/resource_extras.html:59
 #, python-brace-format
-msgid "Removed the following fields from resource {resource_link} in {pkg_link}"
+msgid ""
+"Removed the following fields from resource {resource_link} in {pkg_link}"
 msgstr ""
 
 #: ckanext/activity/templates-midnight-blue/snippets/changes/resource_extras.html:75
@@ -5077,8 +5078,8 @@ msgstr ""
 #: ckanext/activity/templates/snippets/changes/resource_format.html:17
 #, python-format
 msgid ""
-"Set format of resource <a href=\"%(resource_url)s\">%(resource_name)s</a>"
-" to <a href=\"%(format_url)s\">%(format)s</a> in <a "
+"Set format of resource <a href=\"%(resource_url)s\">%(resource_name)s</a> to"
+" <a href=\"%(format_url)s\">%(format)s</a> in <a "
 "href=\"%(pkg_link)s\">%(title)s</a>."
 msgstr ""
 
@@ -5086,15 +5087,16 @@ msgstr ""
 #: ckanext/activity/templates/snippets/changes/resource_format.html:30
 #, python-format
 msgid ""
-"Set format of resource <a href=\"%(resource_url)s\">%(resource_name)s</a>"
-" to <a href=\"%(new_format_url)s\">%(new_format)s</a> (previously <a "
+"Set format of resource <a href=\"%(resource_url)s\">%(resource_name)s</a> to"
+" <a href=\"%(new_format_url)s\">%(new_format)s</a> (previously <a "
 "href=\"%(old_format_url)s\">%(old_format)s</a>)."
 msgstr ""
 
 #: ckanext/activity/templates-midnight-blue/snippets/changes/resource_name.html:3
 #: ckanext/activity/templates/snippets/changes/resource_name.html:3
 #, python-brace-format
-msgid "Renamed resource {old_resource_link} to {new_resource_link} in {pkg_link}"
+msgid ""
+"Renamed resource {old_resource_link} to {new_resource_link} in {pkg_link}"
 msgstr ""
 
 #: ckanext/activity/templates-midnight-blue/snippets/changes/tags.html:5
@@ -5209,8 +5211,8 @@ msgstr "{group_link} बाट वर्णन हटाइयो"
 #: ckanext/activity/templates/snippets/group_changes/image_url.html:9
 #, python-format
 msgid ""
-"Changed the image URL of <a href=\"%(group_link)s\">%(title)s</a> from <a"
-" href=\"%(old_url)s\">%(old_url)s</a> to <a "
+"Changed the image URL of <a href=\"%(group_link)s\">%(title)s</a> from <a "
+"href=\"%(old_url)s\">%(old_url)s</a> to <a "
 "href=\"%(new_url)s\">%(new_url)s</a>."
 msgstr ""
 
@@ -5438,8 +5440,8 @@ msgstr "फाँट %d"
 
 #: ckanext/datastore/blueprint.py:232
 msgid ""
-"Data Dictionary saved. Any type overrides will take effect when the "
-"resource is next uploaded to DataStore"
+"Data Dictionary saved. Any type overrides will take effect when the resource"
+" is next uploaded to DataStore"
 msgstr ""
 
 #: ckanext/datastore/assets/js/api-info.js:99
@@ -5486,13 +5488,14 @@ msgstr "CKAN डेटा API"
 
 #: ckanext/datastore/templates/datastore/snippets/api_info.html:37
 msgid "Access resource data via a web API with powerful query support."
-msgstr "शक्तिशाली क्वेरी समर्थनसँग वेब एपीआई मार्फत संसाधन डेटा पहुँच गर्नुहोस् ।"
+msgstr ""
+"शक्तिशाली क्वेरी समर्थनसँग वेब एपीआई मार्फत संसाधन डेटा पहुँच गर्नुहोस् ।"
 
 #: ckanext/datastore/templates/datastore/snippets/api_info.html:38
 #, python-format
 msgid ""
-"Further information in the <a href=\"%(url)s\" target=\"_blank\">main "
-"CKAN Data API and DataStore documentation</a>.</p>"
+"Further information in the <a href=\"%(url)s\" target=\"_blank\">main CKAN "
+"Data API and DataStore documentation</a>.</p>"
 msgstr ""
 
 #: ckanext/datastore/templates/datastore/snippets/api_info.html:44
@@ -5527,8 +5530,7 @@ msgstr "यो वेब ब्राउजरसँग एपीआई प्�
 #: ckanext/datastore/templates/datastore/snippets/api_info.html:92
 msgid "Some API endpoints may be accessed using a GET query string."
 msgstr ""
-"केही API अन्त्यबिन्दुहरू GET क्वेरी स्ट्रिङ प्रयोग गरेर पहुँच गर्न सकिन्छ"
-" ।"
+"केही API अन्त्यबिन्दुहरू GET क्वेरी स्ट्रिङ प्रयोग गरेर पहुँच गर्न सकिन्छ ।"
 
 #: ckanext/datastore/templates/datastore/snippets/api_info.html:93
 msgid "Query example (first 5 results)"
@@ -5675,9 +5677,9 @@ msgstr "दीर्घवृत्त लम्बाइ"
 
 #: ckanext/datatablesview/templates/datatables/datatables_form.html:17
 msgid ""
-"Length at which data will be truncated with an ellipsis for display. Set "
-"to zero for no truncation, and for data to be wrapped at column name "
-"width instead."
+"Length at which data will be truncated with an ellipsis for display. Set to "
+"zero for no truncation, and for data to be wrapped at column name width "
+"instead."
 msgstr ""
 
 #: ckanext/datatablesview/templates/datatables/datatables_form.html:22
@@ -5687,9 +5689,8 @@ msgstr "मिति ढाँचा"
 #: ckanext/datatablesview/templates/datatables/datatables_form.html:25
 msgid ""
 "Moment.js date format to use for displaying dates (see <a "
-"href=\"https://devhints.io/moment#formatting-1\" "
-"target=\"_blank\">Moment.js cheatsheet</a>). If <b>NONE</b>, the raw "
-"timestamp value will be shown."
+"href=\"https://devhints.io/moment#formatting-1\" target=\"_blank\">Moment.js"
+" cheatsheet</a>). If <b>NONE</b>, the raw timestamp value will be shown."
 msgstr ""
 
 #: ckanext/datatablesview/templates/datatables/datatables_form.html:29
@@ -6023,8 +6024,8 @@ msgstr "सङ्ख्यात्मक"
 
 #: ckanext/tabledesigner/column_types.py:308
 msgid ""
-"Number with arbitrary precision (any number of digits before and after "
-"the decimal)"
+"Number with arbitrary precision (any number of digits before and after the "
+"decimal)"
 msgstr ""
 
 #: ckanext/tabledesigner/column_types.py:326
@@ -6133,8 +6134,8 @@ msgstr "अवस्थित रेकर्ड अद्यावधिक ग
 #: ckanext/tabledesigner/templates/datastore/snippets/api_info.html:57
 #, python-format
 msgid ""
-"\"%(method)s\" defaults to \"%(upsert)s\" i.e. records will be inserted "
-"or updated based on the primary key values passed"
+"\"%(method)s\" defaults to \"%(upsert)s\" i.e. records will be inserted or "
+"updated based on the primary key values passed"
 msgstr ""
 
 #: ckanext/tabledesigner/templates/datastore/snippets/api_info.html:65
@@ -6189,8 +6190,8 @@ msgstr ""
 
 #: ckanext/tabledesigner/templates/package/resource_read.html:18
 msgid ""
-"<b>No table view defined:</b> click the Views button and add a Table view"
-" to view and edit data"
+"<b>No table view defined:</b> click the Views button and add a Table view to"
+" view and edit data"
 msgstr ""
 
 #: ckanext/tabledesigner/templates/package/snippets/resource_upload_field.html:6
@@ -6203,14 +6204,14 @@ msgid "Table Designer"
 msgstr "तालिका डिजाइनर"
 
 #: ckanext/tabledesigner/templates/package/snippets/resource_upload_field.html:20
-msgid "Save this resource, then customize the table from the Data Dictionary tab"
+msgid ""
+"Save this resource, then customize the table from the Data Dictionary tab"
 msgstr ""
 
 #: ckanext/tabledesigner/templates/package/snippets/resource_upload_field.html:22
 #, python-format
 msgid ""
-"Use the <a href=\"%(url)s\">Data Dictionary</a> tab to customize this "
-"table."
+"Use the <a href=\"%(url)s\">Data Dictionary</a> tab to customize this table."
 msgstr ""
 
 #: ckanext/tabledesigner/templates/tabledesigner/delete_rows.html:6
@@ -6235,9 +6236,8 @@ msgstr "बाँन्की"
 #: ckanext/tabledesigner/templates/tabledesigner/constraint_snippets/pattern.html:11
 #, python-brace-format
 msgid ""
-"Regular expression to match against the field, e.g. "
-"<code>AB-\\d{6}</code> for text starting with <code>AB-</code> and ending"
-" with 6 digits"
+"Regular expression to match against the field, e.g. <code>AB-\\d{6}</code> "
+"for text starting with <code>AB-</code> and ending with 6 digits"
 msgstr ""
 
 #: ckanext/tabledesigner/templates/tabledesigner/constraint_snippets/range.html:3
@@ -6281,8 +6281,8 @@ msgstr "(प्राथमिक कुञ्जी)"
 #: ckanext/tabledesigner/templates/tabledesigner/snippets/design_fields.html:14
 #, python-brace-format
 msgid ""
-"Field {num} removed. Click Save below to save your changes and delete all"
-" data in this field."
+"Field {num} removed. Click Save below to save your changes and delete all "
+"data in this field."
 msgstr ""
 
 #: ckanext/tabledesigner/templates/tabledesigner/snippets/design_fields.html:39
@@ -6325,8 +6325,8 @@ msgstr "भिडियो यूआरएल"
 #: ckanext/videoview/theme/templates/video_form.html:3
 msgid "eg. http://example.com/video.mpeg (if blank uses resource url)"
 msgstr ""
-"उदाहरण: http://example.com/video.mpeg (यदि खाली स्रोत यूआरएल प्रयोग गर्दछ"
-" भने)"
+"उदाहरण: http://example.com/video.mpeg (यदि खाली स्रोत यूआरएल प्रयोग गर्दछ "
+"भने)"
 
 #: ckanext/videoview/theme/templates/video_form.html:4
 msgid "Poster url"
@@ -6339,9 +6339,9 @@ msgstr "उदाहरण: http://example.com/poster.jpg"
 #: ckanext/videoview/theme/templates/video_view.html:7
 #, python-format
 msgid ""
-"Sorry, your browser doesn't support embedded videos, but don't worry, you"
-" can <a href=\"%(res_url)s\" alt=\"video url\">download it</a> and watch "
-"it with your favorite video player!"
+"Sorry, your browser doesn't support embedded videos, but don't worry, you "
+"can <a href=\"%(res_url)s\" alt=\"video url\">download it</a> and watch it "
+"with your favorite video player!"
 msgstr ""
 
 #: ckanext/webpageview/plugin.py:27 ckanext/webpageview/plugin.py:32
@@ -6355,4 +6355,3 @@ msgstr "वेब पृष्ठ यूआरएल"
 #: ckanext/webpageview/theme/templates/webpage_form.html:3
 msgid "eg. http://example.com (if blank uses resource url)"
 msgstr "उदाहरण. http://example.com (यदि खाली स्रोत यूआरएल प्रयोग गर्दछ)"
-
