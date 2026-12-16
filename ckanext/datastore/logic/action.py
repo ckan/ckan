@@ -29,7 +29,7 @@ _get_or_bust = logic.get_or_bust
 _validate = ckan.lib.navl.dictization_functions.validate
 ValidationError = logic.ValidationError
 
-WHITELISTED_RESOURCES = ['_table_metadata']
+WHITELISTED_RESOURCES = []
 
 
 def datastore_create(context: Context, data_dict: dict[str, Any]):
