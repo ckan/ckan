@@ -4,20 +4,14 @@
 Tracking functionality used to be implemented in core CKAN and it was
 later moved to an extension during the development of CKAN 2.11.
 
-Even when tracking models are defined here, the tables are still
-being created in the database by core CKAN db migrations. This is not
-ideal but it has been done this way to avoid breaking existing
-installations.
-
-If you are looking for the database migrations, you can find them in
-the core CKAN folder:
-ckan/migrations/versions/057_660a5aae527e_tracking.py
+Historical core migrations create the original tables. The tracking
+extension migrations also support databases initialized without the plugin.
 """
 from __future__ import annotations
 
 import datetime
 
-from sqlalchemy import types, Column, text, Index, Table
+from sqlalchemy import types, Column, text, Index, Table, func
 
 import ckan.model.meta as meta
 import ckan.model.domain_object as domain_object
@@ -39,7 +33,8 @@ class TrackingRaw(domain_object.DomainObject, BaseModel):
             "access_timestamp",
             types.DateTime,
             primary_key=True,
-            default=datetime.datetime.now
+            default=datetime.datetime.now,
+            server_default=func.current_timestamp(),
         ),
     )
 
@@ -67,7 +62,7 @@ class TrackingRaw(domain_object.DomainObject, BaseModel):
 
 Index('tracking_raw_user_key', TrackingRaw.user_key)
 Index('tracking_raw_url', TrackingRaw.url)
-Index('tracking_raw_access_timestamp', 'access_timestamp')
+Index('tracking_raw_access_timestamp', TrackingRaw.access_timestamp)
 
 
 class TrackingSummary(domain_object.DomainObject, BaseModel):
@@ -75,7 +70,7 @@ class TrackingSummary(domain_object.DomainObject, BaseModel):
     __table__ = Table(
         "tracking_summary",
         BaseModel.metadata,
-        Column("url", types.UnicodeText, nullable=False, primary_key=True),
+        Column("url", types.UnicodeText, nullable=False),
         Column("package_id", types.UnicodeText),
         Column("tracking_type", types.Unicode(10), nullable=False),
         Column("count", types.Integer, nullable=False),
@@ -83,6 +78,11 @@ class TrackingSummary(domain_object.DomainObject, BaseModel):
         Column("recent_views", types.Integer, nullable=False, server_default="0"),
         Column("tracking_date", types.Date)
     )
+    __mapper_args__ = {
+        "primary_key": [
+            __table__.c.url, __table__.c.tracking_date, __table__.c.tracking_type
+        ]
+    }
 
     def __init__(self,
                  url: str,
@@ -146,7 +146,7 @@ class TrackingSummary(domain_object.DomainObject, BaseModel):
 
 Index('tracking_summary_url', TrackingSummary.url)
 Index('tracking_summary_package_id', TrackingSummary.package_id)
-Index('tracking_summary_date', 'tracking_date')
+Index('tracking_summary_date', TrackingSummary.tracking_date)
 Index(
     'tracking_summary_package_id_date',
     TrackingSummary.package_id,

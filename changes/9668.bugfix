@@ -1,0 +1,6 @@
+- align tracking model with migrations
+- create tracking migration for db created outdated model
+- update activity and tracking migrations to work even with missing core activity/tracking tables
+  (e.g. db init with plugin disabled)
+- update docs on use of ``db init`` vs ``db upgrade`` when enabling/disabling plugins
+- db init (create-from-models) now aborts on existing tables and does not stamp as migrated
