@@ -463,7 +463,7 @@ class TestModificationAPI:
         )
         schema.field("owner_org").require(lambda fc: bool(fc.get_sibling("private")))
         schema.field("name").optional(
-            when=lambda fc: bool(fc.context.get("for_update"))
+            lambda fc: bool(fc.context.get("for_update"))
         )
         schema.field("meta").allow_none(
             lambda fc: bool(fc.context.get("allow_null_meta"))
@@ -488,6 +488,191 @@ class TestModificationAPI:
         )
         assert errors == {}
         assert data == {"name": "pkg", "private": False, "meta": None}
+
+
+def _apply_presence(handle: Any, mode: str, when: Any = None) -> None:
+    if mode == "optional":
+        handle.optional(when)
+    elif mode == "require":
+        handle.require(when)
+    elif mode == "ignore":
+        handle.ignore(when)
+    elif mode == "forbid":
+        handle.forbid(when)
+    else:
+        raise ValueError(mode)
+
+
+def _assert_mode_behavior(
+    schema: ValidationSchema,
+    mode: str,
+    context: dict[str, Any] | None = None,
+) -> None:
+    absent_data, absent_err = schema.validate({}, context=context)
+    present_data, present_err = schema.validate({"f": "val"}, context=context)
+
+    if mode == "optional":
+        assert absent_err == {}
+        assert absent_data == {}
+        assert present_err == {}
+        assert present_data == {"f": "val"}
+    elif mode == "require":
+        assert absent_err == {"f": ["Missing value"]}
+        assert present_err == {}
+        assert present_data == {"f": "val"}
+    elif mode == "ignore":
+        assert absent_err == {}
+        assert absent_data == {}
+        assert present_err == {}
+        assert present_data == {}
+    elif mode == "forbid":
+        assert absent_err == {}
+        assert absent_data == {}
+        assert present_err == {"f": ["The input field f was not expected."]}
+        empty_data, empty_err = schema.validate({"f": ""}, context=context)
+        assert empty_err == {}
+        assert empty_data == {}
+
+
+class TestPresenceCombinations:
+    @pytest.mark.parametrize("start", ["optional", "require", "ignore", "forbid"])
+    @pytest.mark.parametrize("end", ["optional", "require", "ignore", "forbid"])
+    def test_static_transition_matrix(self, start: str, end: str):
+        schema = ValidationSchema(ObjectNode(fields={"f": FieldNode()}))
+        _apply_presence(schema.field("f"), start)
+        _apply_presence(schema.field("f"), end)
+        _assert_mode_behavior(schema, end)
+
+    @pytest.mark.parametrize("base", ["optional", "require", "ignore", "forbid"])
+    @pytest.mark.parametrize("override", ["optional", "require", "ignore", "forbid"])
+    def test_conditional_override_matrix(self, base: str, override: str):
+        pred = lambda fc: bool(fc.context.get("flag"))  # noqa: E731
+        schema = ValidationSchema(ObjectNode(fields={"f": FieldNode()}))
+        _apply_presence(schema.field("f"), base)
+        _apply_presence(schema.field("f"), override, pred)
+
+        _assert_mode_behavior(schema, override, context={"flag": True})
+        expected_when_false = "optional" if base == override else base
+        _assert_mode_behavior(schema, expected_when_false, context={"flag": False})
+
+    def test_allow_none_toggle_and_unconditional_reset(self):
+        is_locked = lambda fc: bool(fc.context.get("locked"))  # noqa: E731
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "meta": ObjectNode(
+                        nullable=True, fields={"k": FieldNode(required=True)}
+                    ),
+                    "code": FieldNode(required=True),
+                }
+            )
+        )
+        schema.field("meta").allow_none(False)
+        _, err = schema.validate({"meta": None, "code": "x"})
+        assert err == {"meta": ["Must be a dictionary"]}
+
+        # Conditional forbid then unconditional require resets cleanly
+        schema.field("code").forbid(is_locked).require()
+        data, err = schema.validate({"code": "x"}, context={"locked": True})
+        assert err == {}
+        assert data == {"code": "x"}
+        _, err = schema.validate({}, context={"locked": True})
+        assert err == {"code": ["Missing value"]}
+
+    def test_disjoint_predicates_are_order_independent(self):
+        is_admin = lambda fc: bool(fc.context.get("admin"))  # noqa: E731
+        not_admin = lambda fc: not fc.context.get("admin")  # noqa: E731
+
+        s1 = ValidationSchema(ObjectNode(fields={"f": FieldNode()}))
+        s1.field("f").forbid(not_admin).require(is_admin)
+
+        s2 = ValidationSchema(ObjectNode(fields={"f": FieldNode()}))
+        s2.field("f").require(is_admin).forbid(not_admin)
+
+        for schema in (s1, s2):
+            _assert_mode_behavior(schema, "require", context={"admin": True})
+            _assert_mode_behavior(schema, "forbid", context={"admin": False})
+
+    def test_multi_step_overlapping_predicates_last_rule_wins(self):
+        is_a = lambda fc: bool(fc.context.get("a"))  # noqa: E731
+        is_b = lambda fc: bool(fc.context.get("b"))  # noqa: E731
+        is_c = lambda fc: bool(fc.context.get("c"))  # noqa: E731
+
+        schema = ValidationSchema(ObjectNode(fields={"f": FieldNode()}))
+        schema.field("f").require(is_a).forbid(is_b).ignore(is_c)
+
+        _assert_mode_behavior(schema, "optional", context={})
+        _assert_mode_behavior(schema, "require", context={"a": True})
+        _assert_mode_behavior(schema, "forbid", context={"a": True, "b": True})
+        _assert_mode_behavior(
+            schema, "ignore", context={"a": True, "b": True, "c": True}
+        )
+
+    def test_defaults_with_conditional_require_ignore_and_forbid(self):
+        pred = lambda fc: bool(fc.context.get("flag"))  # noqa: E731
+
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "req": FieldNode(default="d_req"),
+                    "ign": FieldNode(default="d_ign"),
+                    "frb": FieldNode(default="d_frb"),
+                }
+            )
+        )
+        schema.field("req").require(pred)
+        schema.field("ign").ignore(pred)
+        schema.field("frb").forbid(pred)
+
+        # flag=False: all three fall back to their defaults
+        data, err = schema.validate({}, context={"flag": False})
+        assert err == {}
+        assert data == {"req": "d_req", "ign": "d_ign", "frb": "d_frb"}
+
+        # flag=True: req missing errors; ign & frb omitted (defaults not applied)
+        data, err = schema.validate({"ign": "x"}, context={"flag": True})
+        assert err == {"req": ["Missing value"]}
+        assert data == {}
+
+        # flag=True + partial=True: req omitted without error, no defaults inserted
+        data, err = schema.validate({}, context={"flag": True}, partial=True)
+        assert err == {}
+        assert data == {}
+
+    @pytest.mark.parametrize(
+        "node_factory,sample",
+        [
+            (lambda: ObjectNode(fields={"k": FieldNode()}), {"k": "v"}),
+            (lambda: ListNode(item=FieldNode()), ["v"]),
+        ],
+    )
+    def test_conditional_presence_on_object_and_list_nodes(
+        self, node_factory: Any, sample: Any
+    ):
+        pred = lambda fc: bool(fc.context.get("flag"))  # noqa: E731
+
+        # Forbidden base overridden by conditional optional
+        schema = ValidationSchema(ObjectNode(fields={"n": node_factory()}))
+        schema.field("n").forbid().optional(pred)
+
+        _, err = schema.validate({"n": sample}, context={"flag": False})
+        assert err == {"n": ["The input field n was not expected."]}
+        data, err = schema.validate({"n": sample}, context={"flag": True})
+        assert err == {}
+        assert data == {"n": sample}
+
+        # Ignored base overridden by conditional require
+        schema2 = ValidationSchema(ObjectNode(fields={"n": node_factory()}))
+        schema2.field("n").ignore().require(pred)
+
+        data, err = schema2.validate({"n": sample}, context={"flag": False})
+        assert err == {}
+        assert data == {}
+        _, err = schema2.validate({}, context={"flag": True})
+        assert err == {"n": ["Missing value"]}
+        data, err = schema2.validate({"n": sample}, context={"flag": True})
+        assert err == {}
+        assert data == {"n": sample}
 
 
 class _CustomSpec:
@@ -678,6 +863,50 @@ class TestIValidationSchemaPlugin:
         data, errors = schema.validate({"code": "x"})
         assert errors == {}
         assert data["code"] == "x:b0:b1:a0:a1"
+
+    def test_conditional_presence_overrides_prior_ignored_and_forbidden(self):
+        is_admin = lambda fc: bool(fc.context.get("admin"))  # noqa: E731
+        is_strict = lambda fc: bool(fc.context.get("strict"))  # noqa: E731
+
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "id": FieldNode(forbidden=True),
+                    "state": FieldNode(ignored=True),
+                    "code": FieldNode(ignored=True),
+                    "tag": FieldNode(required=True),
+                }
+            )
+        )
+        schema.field("id").optional(is_admin)
+        schema.field("state").require(is_admin)
+        schema.field("code").forbid(is_strict)
+        schema.field("tag").optional(is_admin).optional(is_strict).optional(is_admin)
+
+        # Normal user: id forbidden, state ignored, code ignored, tag required
+        _, errors = schema.validate({"id": "1", "state": "active", "code": "x"})
+        assert errors == {
+            "id": ["The input field id was not expected."],
+            "tag": ["Missing value"],
+        }
+
+        # Admin: id optional, state required, tag optional
+        data, errors = schema.validate({"id": "1"}, context={"admin": True})
+        assert errors == {"state": ["Missing value"]}
+
+        data, errors = schema.validate(
+            {"id": "1", "state": "active"}, context={"admin": True}
+        )
+        assert errors == {}
+        assert data == {"id": "1", "state": "active"}
+
+        # Strict: code forbidden instead of ignored, tag optional
+        _, errors = schema.validate({"code": "x"}, context={"strict": True})
+        assert errors == {"code": ["The input field code was not expected."]}
+
+        # Repeated optional() keeps flat guards without duplicates
+        tag_req = schema.field("tag").node.required
+        assert getattr(tag_req, "guards", None) == (is_admin, is_strict)
 
     def test_registered_validation_schema_is_cloned_per_call(self):
         from ckan.lib.validation import schemas

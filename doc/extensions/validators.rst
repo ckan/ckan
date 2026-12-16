@@ -559,7 +559,7 @@ Each node runs three stages in order:
 
 **Conditional predicates** (``Condition = bool | Callable[[FieldContext], bool]``):
 
-``require()``, ``optional(when=...)``, ``allow_none()``, ``ignore()``, and
+``require()``, ``optional()``, ``allow_none()``, ``ignore()``, and
 ``forbid()`` all accept an optional predicate callable receiving a
 :py:class:`~ckan.lib.validation.FieldContext`. This replaces many single-use
 navl validators such as ``ignore_not_sysadmin`` and ``empty_if_not_sysadmin``:
@@ -583,7 +583,7 @@ navl validators such as ``ignore_not_sysadmin`` and ``empty_if_not_sysadmin``:
 
    # Allow omitting name during partial/update calls
    schema.field("name").optional(
-       when=lambda fc: bool(fc.context.get("for_update"))
+       lambda fc: bool(fc.context.get("for_update"))
    )
 
    # Allow None for metadata only when explicitly enabled in context
@@ -788,7 +788,7 @@ validators, without even importing Pydantic or Marshmallow:
                schema.field("tags").replace(["ignore_missing"])
            return None
 
-The reverse works too — you can replace a field on a classic navl schema with a
+The reverse works too - you can replace a field on a classic navl schema with a
 Pydantic ``BaseModel`` or a Marshmallow ``Field``:
 
 .. code-block:: python
@@ -901,7 +901,7 @@ Complete custom adapter example (Python ``dataclasses``)
                elif dc_field.default_factory is not dataclasses.MISSING:
                    node.optional(default_factory=dc_field.default_factory)
                else:
-                   node.require(True)
+                   node.require()
 
                # add the configured node into the root object
                obj.fields[dc_field.name] = node
@@ -964,14 +964,367 @@ With ``DataclassSchemaPlugin`` enabled, any plugin can register a dataclass in
 ``tk.navl_validate(...)``, and modify any field with ``schema.field(...)``
 using standard CKAN validators.
 
+Classic navl vs. ``ValidationSchema``: migration and compatibility
+------------------------------------------------------------------
+
+.. note::
+
+   CKAN's tree-based validation engine introduced in v3.0 is designed to be
+   **backward compatible** with classic v2 navl schemas and
+   validators. Existing extensions can upgrade without rewriting schemas up
+   front, and can adopt the newer APIs gradually where they add value.
+
+Existing patterns: what still works and how to modernize
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Inline dictionary schemas and validator lookups
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Previously, inline schemas fetched every validator through
+:py:func:`~ckan.plugins.toolkit.get_validator` and passed the dictionary to
+:py:func:`~ckan.plugins.toolkit.navl_validate`. This continues to work
+unchanged. To cut boilerplate, you can now reference registered validators by
+**string name** directly (factories that take arguments still use
+``get_validator(...)`` or tree node options such as ``default=...``):
+
+.. code-block:: python
+
+   import ckan.plugins.toolkit as tk
+
+   # Classic style (still works without changes)
+   schema = {
+       "name": [tk.get_validator("not_empty"), tk.get_validator("unicode_safe")],
+       "notes": [tk.get_validator("ignore_missing"), tk.get_validator("unicode_safe")],
+       "__extras": [tk.get_validator("ignore")],
+   }
+   data, errors = tk.navl_validate(raw_data, schema, context)
+
+   # Modern equivalent with string validator names
+   schema = {
+       "name": ["not_empty", "unicode_safe"],
+       "notes": ["ignore_missing", "unicode_safe"],
+       "__extras": ["ignore"],
+   }
+   data, errors = tk.navl_validate(raw_data, schema, context)
+
+Validating data: ``navl_validate`` vs. ``ValidationSchema.validate``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+:py:func:`~ckan.plugins.toolkit.navl_validate` still accepts
+``(data, schema, context)`` and now understands classic dicts, schema
+factories, :py:class:`~ckan.lib.validation.ValidationSchema` instances, and any
+adapter-supported object. When working with registered or adapted schemas, you
+can also call :py:meth:`~ckan.lib.validation.ValidationSchema.validate`
+directly:
+
+.. code-block:: python
+
+   from ckan.lib.validation import adapt_schema
+   import ckan.plugins.toolkit as tk
+
+   # Classic call (still works for dicts, ValidationSchema, and adapted objects)
+   data, errors = tk.navl_validate(raw_data, schema, context)
+
+   # Direct method on a resolved or adapted ValidationSchema
+   schema = tk.get_schema("file_show", context=context)
+   data, errors = schema.validate(raw_data, context)
+
+   # Or adapt an inline schema (also unlocks partial=True)
+   inline = adapt_schema({"name": ["not_empty", "unicode_safe"]})
+   data, errors = inline.validate(raw_data, context, partial=True)
+
+Schema factories and ``@validate_action_data``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Passing a schema factory function to
+:py:func:`~ckan.plugins.toolkit.validate_action_data` or calling a factory
+function inside an action continues to work without changes. Now you can also
+pass a **registered schema name** (with an optional static or dynamic
+``variant``), a :py:class:`~ckan.lib.validation.ValidationSchema`, or an
+adapter-supported class (such as a Pydantic model or Marshmallow schema):
+
+.. code-block:: python
+
+   import ckan.plugins.toolkit as tk
+
+   # Classic style (still works without changes)
+   @tk.validate_action_data(my_item_schema)
+   def item_create(context, data_dict):
+       return data_dict
+
+   # Modern style: resolve by name (applies plugin modifications & variants)
+   @tk.validate_action_data(
+       "item_create",
+       variant=lambda ctx, data: data.get("type"),
+   )
+   def item_create(context, data_dict):
+       return data_dict
+
+Initializing core or shared schemas inside actions
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Previously, actions imported schema factory functions directly (for example
+``from ckan.logic.schema import default_package_schema``) and called them to
+build a dictionary. Direct imports still work, but core schemas are now
+discovered automatically in the schema registry. Resolving them through
+:py:func:`~ckan.plugins.toolkit.get_schema` avoids importing CKAN internals and
+automatically runs all
+:py:meth:`~ckan.plugins.interfaces.IValidationSchema.modify_validation_schema`
+hooks registered by enabled plugins:
+
+.. code-block:: python
+
+   import ckan.plugins.toolkit as tk
+
+   # Classic style (still works, but bypasses IValidationSchema modifiers)
+   from ckan.logic.schema import default_package_schema
+
+   def my_action(context, data_dict):
+       schema = context.get("schema") or default_package_schema()
+       data, errors = tk.navl_validate(data_dict, schema, context)
+       ...
+
+   # Modern style: no internal imports, plugin modifications applied automatically
+   def my_action(context, data_dict):
+       schema = context.get("schema") or tk.get_schema(
+           "default_package_schema", context=context
+       )
+       data, errors = schema.validate(data_dict, context)
+       ...
+
+1-, 2-, and 4-argument validators
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+All existing 1-argument, 2-argument, and 4-argument navl validators work as-is,
+even when attached to tree-native, Pydantic, or Marshmallow schemas. For new
+validators - and when migrating existing 4-argument validators - prefer
+:py:func:`~ckan.lib.validation.tree_validator`:
+
+.. code-block:: python
+
+   from ckan.lib.validation import FieldContext, tree_validator
+   import ckan.plugins.toolkit as tk
+
+   # Legacy 4-argument validator (still works, discouraged for new code)
+   def end_after_start_legacy(key, data, errors, context):
+       end = data.get(key)
+       start = data.get(key[:-1] + ("start_date",))
+       if start and end and end < start:
+           errors[key].append(tk._("Must be after start_date"))
+
+   # Tree-aware replacement (clearer, faster, works on any nesting structure)
+   @tree_validator
+   def end_after_start(field: FieldContext):
+       start = field.get_sibling("start_date", None)
+       if start and field.value and field.value < start:
+           field.add_error(tk._("Must be after start_date"))
+       return field.value
+
+Modifying existing schemas
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+
+In classic CKAN, extending another schema meant mutating raw nested
+dictionaries and guessing list positions (for example
+``schema["title"].insert(0, strip)`` or ``schema["resources"]["url"].append(...)``).
+That approach breaks when the underlying schema is not a plain navl dict or
+when another plugin changed the list layout. With
+:py:class:`~ckan.lib.validation.ValidationSchema`, modifications use path-based
+handles that work regardless of how the schema was originally authored:
+
+.. code-block:: python
+
+   # Classic dict mutation (fragile, navl-only)
+   schema = default_package_schema()
+   schema["title"].insert(0, strip_whitespace)
+   schema["author"] = [tk.get_validator("not_empty"), tk.get_validator("unicode_safe")]
+   schema["resources"]["url"].append(check_https)
+
+   # Engine-agnostic ValidationSchema modification
+   schema = tk.get_schema("default_package_schema")
+   schema.field("title").before(strip_whitespace, prepend=True)
+   schema.field("author").require()
+   schema.field("resources.*.url").after(check_https)
+
+Role-based and conditional field rules
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Classic CKAN relied on dedicated single-purpose 4-argument validators such as
+``ignore_not_sysadmin`` or ``empty_if_not_sysadmin``, or branching logic inside
+schema factories. With ``ValidationSchema``, presence and nullability methods
+accept predicates directly:
+
+.. code-block:: python
+
+   # Classic navl
+   schema = {
+       "internal_notes": [tk.get_validator("ignore_not_sysadmin"), "unicode_safe"],
+   }
+
+   # ValidationSchema conditional predicate
+   schema.field("internal_notes").ignore(
+       lambda fc: not fc.context.get("user_is_admin")
+   )
+
+Unknown-key handling (``__extras``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Classic ``"__extras": [ignore]`` and ``"__extras": [keep_extras]`` continue to
+work inside navl dicts. On ``ValidationSchema``, the root unknown-key policy
+can be changed explicitly with
+:py:meth:`~ckan.lib.validation.ValidationSchema.set_unknown`
+(``"ignore"``, ``"keep"``, ``"forbid"``, or ``"collect"``).
+
+What is new in ``ValidationSchema``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Beyond simplifying existing workflows, ``ValidationSchema`` introduces features
+that were not possible in classic navl:
+
+* Direct nested objects and lists of scalars: Classic navl only supported
+  nested schemas for *lists of dicts* (like ``resources``). Tree schemas
+  natively represent single nested dictionaries
+  (:py:class:`~ckan.lib.validation.ObjectNode`) and lists of primitive values
+  (:py:class:`~ckan.lib.validation.ListNode` wrapping a
+  :py:class:`~ckan.lib.validation.FieldNode`), as well as arbitrarily nested
+  combinations.
+* Pluggable schema libraries: Extensions can author schemas in Pydantic,
+  Marshmallow, Python ``dataclasses``, or any other validation library via
+  :py:class:`~ckan.lib.validation.SchemaAdapter`, while downstream plugins still
+  inspect and modify individual fields using the same
+  ``schema.field(...)`` API without depending on the source library.
+* Centralized schema registry and variants:
+  :py:class:`~ckan.plugins.interfaces.IValidationSchema` lets plugins register
+  named schemas, define variants (e.g. ``"report_create:public"`` or dynamic
+  variants per request), and compose field modifications in plugin order
+  without monkey-patching core schema modules.
+* First-class partial validation: Passing ``partial=True`` to
+  :py:meth:`~ckan.lib.validation.ValidationSchema.validate` skips ``required``
+  checks and default insertion for omitted fields, making ``patch`` / partial
+  update endpoints straightforward without maintaining duplicate schemas.
+* Safe isolation via cloning: :py:func:`~ckan.plugins.toolkit.get_schema`
+  and :py:func:`~ckan.lib.validation.adapt_schema` always return an isolated
+  copy of the schema tree, and :py:meth:`~ckan.lib.validation.ValidationSchema.clone`
+  lets callers derive stricter or customized variants safely without mutating a
+  shared schema.
+* Explicit defaults and nullability: ``.optional(default=...)``,
+  ``.optional(default_factory=...)``, and ``.allow_none()`` are first-class
+  node properties. Calling ``.require()`` on a field with a default enforces
+  presence without destroying the stored default, so toggling back to
+  ``.optional()`` preserves it.
+* Explicit ``on_missing`` control: ``@tree_validator`` skips missing fields
+  by default and opts in per validator via ``@tree_validator(on_missing=True)``,
+  eliminating ordering surprises common with navl's ``ignore_missing`` and
+  ``default`` validators.
+
+
+Internal architecture (for contributors)
+----------------------------------------
+
+This section gives a high-level overview of how validation works under the hood
+and how it differs from CKAN's previous navl implementation.
+
+From flatten/unflatten to direct tree traversal
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+In classic navl (:py:mod:`ckan.lib.navl.dictization_functions`), every
+validation call went through four phases:
+
+1. Flatten the nested input dict into a single dict keyed by path tuples such
+   as ``("resources", 0, "url")``.
+2. Expand the schema dictionary into every key combination present in the
+   flattened input (``flatten_schema``, ``make_full_schema``, ``augment_data``).
+3. Run each key's validator list in tuple-length order against the shared flat
+   data and error dicts.
+4. Unflatten both the converted data and error dicts back into nested
+   dictionaries and lists.
+
+That pipeline required allocating intermediate flat structures on every call
+and made it awkward to represent single nested objects, scalar lists, or
+external schema libraries.
+
+In the new architecture (:py:mod:`ckan.lib.validation`), **flattening is gone**:
+
+1. :py:func:`~ckan.logic.validate` compiles any schema input into a
+   :py:class:`~ckan.lib.validation.ValidationSchema` via
+   :py:func:`~ckan.lib.validation.adapt_schema` (or uses an existing
+   ``ValidationSchema`` directly).
+2. ``validate_tree()`` walks the tree of ``ObjectNode``, ``ListNode``, and
+   ``FieldNode`` instances recursively against the nested input dictionary,
+   constructing the validated output and nested error dictionary in one pass.
+
+Package structure and registries
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The validation engine lives in :py:mod:`ckan.lib.validation`:
+
+.. code-block:: text
+
+   exc.py        -> Missing/missing, Invalid, StopOnError, DataError,
+                    UnknownSchema, UnknownValidator, SchemaAdapterError
+   validator.py  -> validators Registry, get_validator(), validator_args()
+   nodes.py      -> FieldContext, SchemaNode/FieldNode/ObjectNode/ListNode,
+                    @tree_validator, pipeline execution, legacy 4-arg proxies
+   adapter.py    -> SchemaAdapter ABC, NavlAdapter, adapters Registry
+   schema.py     -> ValidationSchema, FieldHandle, adapt_schema(),
+                    get_schema(), schemas Registry, reset()
+   __init__.py   -> Pure re-export facade
+
+``validators``, ``adapters``, and ``schemas`` all use ``file_keeper.Registry``
+with lazy collectors and are reset together by ``ckan.lib.validation.reset()``
+whenever CKAN reloads configuration or plugins. Core navl exception types
+(``Invalid``, ``StopOnError``, ``DataError``, ``missing``) are defined in
+``ckan.lib.validation.exc`` and re-exported by
+``ckan.lib.navl.dictization_functions`` for backward compatibility.
+
+Node execution lifecycle
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Every :py:class:`~ckan.lib.validation.SchemaNode` follows the same lifecycle
+during ``validate_node()``:
+
+* Presence checks (``_check_presence``): Evaluates ``ignored``, missing
+  values (``forbidden`` -> ``required`` -> ``default``/``default_factory`` ->
+  ``on_missing`` validators), and ``forbidden`` on present values.
+* ``before_validators``: Preprocess raw input before type/core validation.
+* ``nullable`` short-circuit: If the value is ``None`` and ``nullable``
+  evaluates to ``True``, ``core_validators`` (and child traversal on
+  ``ObjectNode``/``ListNode``) are skipped.
+* ``core_validators`` and child traversal: Validates leaf values (or
+  recursively validates child fields/items and applies ``unknown`` policy on
+  containers).
+* ``after_validators``: Runs post-validation checks and conversions on the
+  validated value.
+
+Legacy 4-argument compatibility layer
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Rather than maintaining two separate validation engines, classic navl schemas
+and 4-argument validators run directly on the tree engine through two thin
+compatibility mechanisms:
+
+* :py:class:`~ckan.lib.validation.adapter.NavlAdapter` translates classic dict
+  schemas into tree. Leading ``ignore``, ``empty``, ``not_missing``,
+  ``not_empty``, and ``ignore_missing`` are transformed into node flags; nested
+  dicts transformed into ``ListNode(item=ObjectNode(...))``; and ``__before``,
+  ``__after``, ``__extras``, and ``__junk`` hooks are adapted into
+  corresponding validators or policy for unknown values.
+* When ``_invoke_validator()`` dispatches a 4-argument function, it wraps the
+  current ``FieldContext`` in lightweight ``_FlatDataProxy`` and
+  ``_FlatErrorProxy`` objects that translate flat tuple-key reads, writes,
+  deletes, and error appends directly onto the live tree. 1-argument,
+  2-argument, and ``@tree_validator`` functions never create these proxies.
+
+All code paths that exist solely for 4-argument navl compatibility are marked
+with ``# LEGACY(4-arg):`` comments in ``ckan/lib/validation/`` so contributors
+can easily audit or retire them in a future release.
+
 
 Validation engine API reference
 -------------------------------
 
 .. automodule:: ckan.lib.validation
    :members:
-   :undoc-members:
-
 
 Built-in validators
 -------------------

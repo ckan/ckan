@@ -12,10 +12,10 @@ from .exc import SchemaAdapterError, UnknownSchema
 from .nodes import (
     UNSET,
     Condition,
-    FieldContext,
     FieldNode,
     ListNode,
     ObjectNode,
+    Predicate,
     SchemaNode,
     UnknownPolicy,
     ValidatorSpec,
@@ -117,19 +117,19 @@ class FieldHandle:
         self._node.after(*validators, prepend=prepend)
         return self
 
-    def require(self, when: Condition = True) -> FieldHandle:
+    def require(self, when: Predicate | None = None) -> FieldHandle:
         self._node.require(when)
         return self
 
     def optional(
         self,
+        when: Predicate | None = None,
+        *,
         default: Any = UNSET,
         default_factory: Callable[[], Any] | None = None,
-        *,
-        when: Callable[[FieldContext], bool] | None = None,
     ) -> FieldHandle:
         self._node.optional(
-            default=default, default_factory=default_factory, when=when
+            when, default=default, default_factory=default_factory
         )
         return self
 
@@ -137,11 +137,11 @@ class FieldHandle:
         self._node.allow_none(when)
         return self
 
-    def ignore(self, when: Condition = True) -> FieldHandle:
+    def ignore(self, when: Predicate | None = None) -> FieldHandle:
         self._node.ignore(when)
         return self
 
-    def forbid(self, when: Condition = True) -> FieldHandle:
+    def forbid(self, when: Predicate | None = None) -> FieldHandle:
         self._node.forbid(when)
         return self
 
@@ -211,6 +211,8 @@ def _build_field_node(
     node: SchemaNode = FieldNode() if spec is None else adapt_node(spec)
     if required is False:
         node.optional()
+    elif required is True:
+        node.require()
     elif required is not None:
         node.require(required)
     if default_factory is not None:

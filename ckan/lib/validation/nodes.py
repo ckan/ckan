@@ -5,6 +5,7 @@ import inspect
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
+from typing_extensions import override
 
 from ckan.common import _
 from ckan.types import Context, DataDict, ErrorDict, FlattenKey, Validator
@@ -17,13 +18,69 @@ PathSegment = str | int
 FieldPath = tuple[PathSegment, ...]
 TreeValidatorFn = Callable[["FieldContext"], Any]
 ValidatorSpec = Validator | TreeValidatorFn | str
-Condition = bool | Callable[["FieldContext"], bool]
+Predicate = Callable[["FieldContext"], bool]
+Condition = bool | Predicate
 
 
 def _eval_condition(condition: Condition, field_ctx: FieldContext) -> bool:
     return condition(field_ctx) if callable(condition) else condition
 
 
+@dataclass(frozen=True)
+class _Unless:
+    """Wrapper for combining a base condition with one or more guard conditions.
+
+    This is used to implement the `unless` logic, where the base condition is
+    evaluated only if none of the guard conditions are satisfied. For example,
+    `field.forbid().optional(is_sysadmin)` will produce filed, which is
+    forbidden for standard user and optional for sysadmin.
+
+    For simple scenario above it would be easier to write
+    `field.forbid(not_sysadmin)`, but when you are combining more than 2
+    branches, it may be easier to use combination of calls to
+    forbid/ignore/require/optional.
+    """
+
+    base: Condition
+    guards: tuple[Predicate, ...]
+
+    def __call__(self, fc: FieldContext) -> bool:
+        if any(guard(fc) for guard in self.guards):
+            return False
+        return _eval_condition(self.base, fc)
+
+
+def _unless(guard: Predicate, prev: Condition) -> Condition:
+    """Rely on previous condition unless guard is truthy."""
+    # this is pure logic. `_unless(is_admin, False)`. If user is admin, result
+    # is `False` because of guard. If user is not an adming, result is `False`
+    # because of static second argument of the `_unless`. So it's cheaper to
+    # directly return constant result here.
+    if prev is False:
+        return False
+
+    # when modifiers are chained,
+    # i.e. `.optional(...).required(...).forbidden(...)`, `prev` will be
+    # already wrapped into `_Unless`. For this scenario, keep existing guards,
+    # so that new elements does not forget previously configured conditions.
+    if isinstance(prev, _Unless):
+        # in this way we avoid additional work when identical conditions are
+        # added for the same
+        # flag. I.e. `.optional(is_admin).optional(is_admin)` detects duplicate
+        # condition and ignores second occurence. I cannot imagine situation
+        # where we want to check the same thing multiple times, unless user
+        # relies on some nasty side-effects of the condition. Still, if you
+        # find that repeatingly calling the same condition may have sense, feel
+        # free to drop this conditional block - it only exists for slight
+        # performance improvements.
+        if guard in prev.guards:
+            return prev
+        return _Unless(prev.base, (*prev.guards, guard))
+
+    return _Unless(prev, (guard,))
+
+
+# we'll have built-in sentinels in python v3.15 to replace this object.
 UNSET = object()
 
 
@@ -79,7 +136,8 @@ class FieldContext:
     child_errors: dict[str, Any] = field(default_factory=dict)
     """Container for object errors used during execution of before/after hooks."""
 
-    # internal flag, that disables rest of validation when field is dropped
+    # LEGACY(4-arg): distinguishes FieldContext.drop() (halts pipeline) from
+    # 4-arg ``del data[key]`` which must continue (e.g. keep_extras + free_tags_only).
     _halt_on_drop: bool = False
 
     @property
@@ -128,14 +186,13 @@ class FieldContext:
             field_ctx.get_path(field_ctx.path[:-1] + ("new_field",))
 
         """
-        if isinstance(self.parent, Mapping):
+        if isinstance(self.parent, dict):
             return self.parent.get(field_name, default)
         return default
 
     def set_sibling(self, field_name: str, value: Any) -> None:
-        """Set sibling field in the ``parent`` dictionary.
-        """
-        if isinstance(self.parent, MutableMapping):
+        """Set sibling field in the ``parent`` dictionary."""
+        if isinstance(self.parent, dict):
             self.parent[field_name] = value
 
     def get_path(
@@ -196,117 +253,120 @@ class SchemaNode:
     forbidden: Condition = False
     """Whether the field is forbidden and should not be present in the input data."""
 
+    # LEGACY(4-arg): navl validators (e.g. default, convert_from_extras) expect
+    # to be called with ``missing`` when a field is absent.
     pass_missing_to_validators: bool = False
-    """Whether to pass missing values to validators that support it."""
+    """Whether to pass missing values to validators that support it.
+
+    This option works as a bridge to 4-argument navl-validator and may be
+    removed in future. The recommended alternative is to use
+    ``@tree_validator(on_missing=True)``.
+
+    """
 
     metadata: dict[str, Any] = field(default_factory=dict)
     """Additional metadata for the node, used to store arbitrary information."""
 
-    def before(
-        self, *validators: ValidatorSpec, prepend: bool = False
-    ) -> SchemaNode:
+    def before(self, *validators: ValidatorSpec, prepend: bool = False) -> SchemaNode:
+        """Add validators to run before the core validation logic."""
         if prepend:
             self.before_validators = list(validators) + self.before_validators
         else:
             self.before_validators.extend(validators)
         return self
 
-    def after(
-        self, *validators: ValidatorSpec, prepend: bool = False
-    ) -> SchemaNode:
+    def after(self, *validators: ValidatorSpec, prepend: bool = False) -> SchemaNode:
+        """Add validators to run after the core validation logic."""
         if prepend:
             self.after_validators = list(validators) + self.after_validators
         else:
             self.after_validators.extend(validators)
         return self
 
-    def require(self, when: Condition = True) -> SchemaNode:
-        self.required = when
-        if when is True:
+    def require(self, when: Predicate | None = None) -> SchemaNode:
+        """Mark the field as required.
+
+        When ``when`` is omitted, the field is unconditionally required.
+        When ``when`` is a callable, it is evaluated during validation with
+        the field context to determine if the field is required.
+        """
+        if when is None:
+            self.required = True
             self.ignored = False
             self.forbidden = False
-            self.pass_missing_to_validators = False
-        elif callable(when):
-            self.pass_missing_to_validators = False
+
+        else:
+            self.required = when
+            self.ignored = _unless(when, self.ignored)
+            self.forbidden = _unless(when, self.forbidden)
+
+        self.pass_missing_to_validators = False
         return self
 
     def optional(
         self,
+        when: Predicate | None = None,
+        *,
         default: Any = UNSET,
         default_factory: Callable[[], Any] | None = None,
-        *,
-        when: Callable[[FieldContext], bool] | None = None,
     ) -> SchemaNode:
-        if when is not None:
-            prev_required = self.required
-            self.required = lambda fc: (
-                _eval_condition(prev_required, fc) and not when(fc)
-            )
-        else:
+        """Mark the field as non-required, with an optional default value."""
+        if when is None:
             self.required = False
             self.ignored = False
             self.forbidden = False
+
+        else:
+            self.required = _unless(when, self.required)
+            self.ignored = _unless(when, self.ignored)
+            self.forbidden = _unless(when, self.forbidden)
+
         self.pass_missing_to_validators = False
         if default_factory is not None:
             self.default = UNSET
             self.default_factory = default_factory
+
         elif default is not UNSET:
             self.default = default
             self.default_factory = None
+
         return self
 
     def allow_none(self, when: Condition = True) -> SchemaNode:
+        """Mark the field as nullable, allowing None values."""
         self.nullable = when
         return self
 
-    def ignore(self, when: Condition = True) -> SchemaNode:
-        self.ignored = when
-        if when is True:
+    def ignore(self, when: Predicate | None = None) -> SchemaNode:
+        """Mark the field as ignored during validation."""
+        if when is None:
+            self.ignored = True
             self.required = False
             self.forbidden = False
             self.pass_missing_to_validators = False
+
+        else:
+            self.ignored = when
+            self.required = _unless(when, self.required)
+            self.forbidden = _unless(when, self.forbidden)
         return self
 
-    def forbid(self, when: Condition = True) -> SchemaNode:
-        self.forbidden = when
-        if when is True:
+    def forbid(self, when: Predicate | None = None) -> SchemaNode:
+        """Mark the field as forbidden, indicating that it should not be present."""
+        if when is None:
+            self.forbidden = True
             self.required = False
             self.ignored = False
             self.pass_missing_to_validators = False
+
+        else:
+            self.forbidden = when
+            self.required = _unless(when, self.required)
+            self.ignored = _unless(when, self.ignored)
         return self
 
-    def _make_check_ctx(
-        self,
-        value: Any,
-        path: FieldPath,
-        parent: dict[str, Any] | list[Any],
-        root: dict[str, Any],
-        all_errors: dict[str, Any],
-        context: Context,
-    ) -> FieldContext:
-        return FieldContext(
-            path=path,
-            value=value,
-            parent=parent,
-            root=root,
-            errors=[],
-            all_errors=all_errors,
-            context=context,
-        )
-
-    def _is_ignored(self, check_ctx: FieldContext) -> bool:
-        return _eval_condition(self.ignored, check_ctx)
-
-    def _is_forbidden(self, check_ctx: FieldContext) -> bool:
-        return _eval_condition(self.forbidden, check_ctx)
-
-    def _is_required(self, check_ctx: FieldContext) -> bool:
-        return _eval_condition(self.required, check_ctx)
-
-    def _is_nullable(self, check_ctx: FieldContext) -> bool:
-        return _eval_condition(self.nullable, check_ctx)
-
     def clear_validators(self) -> SchemaNode:
+        """Clear all validators from the node."""
         self.before_validators.clear()
         self.core_validators.clear()
         self.after_validators.clear()
@@ -323,6 +383,7 @@ class SchemaNode:
         return copy.deepcopy(self.default)
 
     def _clone_kwargs(self) -> dict[str, Any]:
+        """Return a keyword arguments for creating exactly the same node."""
         return {
             "before_validators": list(self.before_validators),
             "core_validators": list(self.core_validators),
@@ -340,17 +401,37 @@ class SchemaNode:
         }
 
     def clone(self) -> SchemaNode:
+        """Return a new instance of the same node type with the same configuration."""
         return type(self)(**self._clone_kwargs())
 
     def _empty_error(self) -> Any:
+        """Return the default empty error structure for this node type.
+
+        For field/list nodes, this is a list of errors, but for object node
+        it's a dict with mapping of error fields.
+
+        """
         return []
 
     def _has_on_missing_validators(self) -> bool:
+        """Check if any of the validators are configured to run on missing values."""
+
+        # before and after validators exist for data preparation and
+        # post-verification. They are not applied to missing values by default,
+        # unless the validator itself is a tree-validator with enabled
+        # on-missing flag. Node's ``pass_missing_to_validators`` is ignored for
+        # such validators.
         if any(
             _runs_on_missing(_resolve_validator(v), pass_missing=False)
             for v in self.before_validators + self.after_validators
         ):
             return True
+
+        # core validators are applied to missing according to the node's
+        # ``pass_missing_to_validators`` flag. Note this applies for 1-, 2-,
+        # and 3-argument validators only; tree-validators still can skip if
+        # they have ``on_missing=False``. Basically, tree-validdators have full
+        # control in their hands; other validators are controlled by node.
         return any(
             _runs_on_missing(
                 _resolve_validator(v),
@@ -358,6 +439,13 @@ class SchemaNode:
             )
             for v in self.core_validators
         )
+
+    @staticmethod
+    def _eval_flag(condition: Condition, get_ctx: Callable[[], FieldContext]) -> bool:
+        """Check the state of the ignored/forbidden/required using its condition."""
+        if isinstance(condition, bool):
+            return condition
+        return bool(condition(get_ctx()))
 
     def _check_presence(
         self,
@@ -370,9 +458,34 @@ class SchemaNode:
         *,
         partial: bool,
     ) -> tuple[Any, bool, Any] | None:
-        check_ctx = self._make_check_ctx(value, path, parent, root, all_errors, context)
-        if self._is_ignored(check_ctx):
+        """Check presence of field and handle missing, ignored, or forbidden cases.
+
+        Returns a tuple of (validated_value, keep, node_errors) if the field is
+        missing, ignored, or forbidden; otherwise returns None to continue
+        validation.
+        """
+        # continue validation if field allowed, not ignored and has value
+        if self.ignored is False and self.forbidden is False and value is not missing:
+            return None
+
+        # If the field is ignored, return missing value and no errors.
+        if self.ignored is True:
             return missing, False, self._empty_error()
+
+        check_ctx: FieldContext | None = None
+        # If the ignored condition is a callable, evaluate it with the field context.
+        if callable(self.ignored):
+            check_ctx = FieldContext(
+                path=path,
+                value=value,
+                parent=parent,
+                root=root,
+                errors=[],
+                all_errors=all_errors,
+                context=context,
+            )
+            if self.ignored(check_ctx):
+                return missing, False, self._empty_error()
 
         if value is missing:
             return self._handle_missing(
@@ -385,20 +498,44 @@ class SchemaNode:
                 partial=partial,
             )
 
-        if self._is_forbidden(check_ctx):
-            if value:
-                key_name = path[-1] if path else ""
-                msg = _("The input field %(name)s was not expected.") % {
-                    "name": key_name
-                }
-                return missing, False, [msg]
-            return missing, False, self._empty_error()
+        return self._check_forbidden(
+            value, path, parent, root, all_errors, context, check_ctx
+        )
 
-        return None
+    def _check_forbidden(
+        self,
+        value: Any,
+        path: FieldPath,
+        parent: dict[str, Any] | list[Any],
+        root: dict[str, Any],
+        all_errors: dict[str, Any],
+        context: Context,
+        check_ctx: FieldContext | None,
+    ) -> tuple[Any, bool, Any] | None:
+        if self.forbidden is False:
+            return None
+        if callable(self.forbidden):
+            if check_ctx is None:
+                check_ctx = FieldContext(
+                    path=path,
+                    value=value,
+                    parent=parent,
+                    root=root,
+                    errors=[],
+                    all_errors=all_errors,
+                    context=context,
+                )
+            if not self.forbidden(check_ctx):
+                return None
+        if value:
+            key_name = path[-1] if path else ""
+            msg = _("The input field %(name)s was not expected.") % {"name": key_name}
+            return missing, False, [msg]
+        return missing, False, self._empty_error()
 
     def _handle_missing(
         self,
-        check_ctx: FieldContext,
+        check_ctx: FieldContext | None,
         path: FieldPath,
         parent: dict[str, Any] | list[Any],
         root: dict[str, Any],
@@ -408,16 +545,31 @@ class SchemaNode:
         partial: bool,
     ) -> tuple[Any, bool, Any]:
         empty_err = self._empty_error()
-        if self._is_forbidden(check_ctx):
+
+        def get_ctx() -> FieldContext:
+            nonlocal check_ctx
+            if check_ctx is None:
+                check_ctx = FieldContext(
+                    path=path,
+                    value=missing,
+                    parent=parent,
+                    root=root,
+                    errors=[],
+                    all_errors=all_errors,
+                    context=context,
+                )
+            return check_ctx
+
+        if self._eval_flag(self.forbidden, get_ctx):
             return missing, False, empty_err
 
-        if not partial and self._is_required(check_ctx):
+        if not partial and self._eval_flag(self.required, get_ctx):
             return missing, False, [_("Missing value")]
 
         if self.has_default and not partial:
             default_val = self.resolve_default()
             if not self.after_validators or (
-                default_val is None and self._is_nullable(check_ctx)
+                default_val is None and self._eval_flag(self.nullable, get_ctx)
             ):
                 return default_val, True, empty_err
             errors: list[str] = []
@@ -475,9 +627,11 @@ class SchemaNode:
 class FieldNode(SchemaNode):
     """Leaf node representing a single value."""
 
+    @override
     def clone(self) -> FieldNode:
         return FieldNode(**self._clone_kwargs())
 
+    @override
     def validate_node(
         self,
         value: Any,
@@ -489,10 +643,10 @@ class FieldNode(SchemaNode):
         *,
         partial: bool = False,
     ) -> tuple[Any, bool, Any]:
-        early = self._check_presence(
+        """Validate the value and return (validated_value, keep, node_errors)."""
+        if early := self._check_presence(
             value, path, parent, root, all_errors, context, partial=partial
-        )
-        if early is not None:
+        ):
             return early
 
         errors: list[str] = []
@@ -508,7 +662,7 @@ class FieldNode(SchemaNode):
 
         if not _run_pipeline(self.before_validators, field_ctx):
             return field_ctx.value, not field_ctx.dropped, errors
-        if not (field_ctx.value is None and self._is_nullable(field_ctx)):
+        if not (field_ctx.value is None and _eval_condition(self.nullable, field_ctx)):
             if not _run_pipeline(self.core_validators, field_ctx):
                 return field_ctx.value, not field_ctx.dropped, errors
         _run_pipeline(self.after_validators, field_ctx)
@@ -523,11 +677,14 @@ class ObjectNode(SchemaNode):
 
     fields: dict[str, SchemaNode] = field(default_factory=dict)
     unknown: UnknownPolicy | list[ValidatorSpec] = "ignore"
+    # LEGACY(4-arg): navl ``__junk`` hook validators (e.g. empty, ignore_empty).
     junk_validators: list[ValidatorSpec] = field(default_factory=list)
 
+    @override
     def _empty_error(self) -> Any:
         return {}
 
+    @override
     def clone(self) -> ObjectNode:
         return ObjectNode(
             **self._clone_kwargs(),
@@ -538,6 +695,7 @@ class ObjectNode(SchemaNode):
             junk_validators=list(self.junk_validators),
         )
 
+    @override
     def validate_node(
         self,
         value: Any,
@@ -549,10 +707,9 @@ class ObjectNode(SchemaNode):
         *,
         partial: bool = False,
     ) -> tuple[Any, bool, Any]:
-        early = self._check_presence(
+        if early := self._check_presence(
             value, path, parent, root, all_errors, context, partial=partial
-        )
-        if early is not None:
+        ):
             return early
 
         node_errors: dict[str, Any] = {}
@@ -571,7 +728,7 @@ class ObjectNode(SchemaNode):
         if not _run_pipeline(self.before_validators, pre_ctx):
             return pre_ctx.value, not pre_ctx.dropped, pre_errors or node_errors
 
-        if pre_ctx.value is None and self._is_nullable(pre_ctx):
+        if pre_ctx.value is None and _eval_condition(self.nullable, pre_ctx):
             return None, True, pre_errors
 
         if not isinstance(pre_ctx.value, Mapping):
@@ -602,6 +759,10 @@ class ObjectNode(SchemaNode):
         *,
         partial: bool,
     ) -> None:
+        # LEGACY(4-arg): 4-arg field converters (e.g. convert_to_extras/tags)
+        # run during leaf validation and append items into sibling lists; record
+        # initial lengths so newly appended items are preserved unvalidated, and
+        # run leaf FieldNodes before nested ListNode/ObjectNode fields.
         initial_list_lens = {
             k: len(v)
             for k, v in raw_mapping.items()
@@ -634,6 +795,8 @@ class ObjectNode(SchemaNode):
             elif keep:
                 output[field_name] = val
             elif raw_val is missing and err:
+                # LEGACY(4-arg): keep ``missing`` visible to subsequent sibling
+                # 4-arg validators (e.g. tag_not_in_vocabulary), then strip below.
                 output[field_name] = missing
             else:
                 output.pop(field_name, None)
@@ -717,6 +880,8 @@ class ObjectNode(SchemaNode):
 
         return post_ctx.value, not post_ctx.dropped, node_errors
 
+    # LEGACY(4-arg): runs navl ``__extras`` validator lists (e.g. keep_extras,
+    # extras_valid_json) against unknown keys.
     def _run_extras_validators(
         self,
         extras_validators: Sequence[ValidatorSpec],
@@ -749,6 +914,7 @@ class ObjectNode(SchemaNode):
         if extras_errors:
             node_errors["__extras"] = extras_errors
 
+    # LEGACY(4-arg): runs navl ``__junk`` validator lists.
     def _run_junk_validators(
         self,
         output: dict[str, Any],
@@ -820,9 +986,11 @@ class ListNode(SchemaNode):
 
     item: SchemaNode = field(default_factory=FieldNode)
 
+    @override
     def clone(self) -> ListNode:
         return ListNode(**self._clone_kwargs(), item=self.item.clone())
 
+    @override
     def validate_node(
         self,
         value: Any,
@@ -834,10 +1002,9 @@ class ListNode(SchemaNode):
         *,
         partial: bool = False,
     ) -> tuple[Any, bool, Any]:
-        early = self._check_presence(
+        if early := self._check_presence(
             value, path, parent, root, all_errors, context, partial=partial
-        )
-        if early is not None:
+        ):
             return early
 
         pre_errors: list[str] = []
@@ -853,7 +1020,7 @@ class ListNode(SchemaNode):
         if not _run_pipeline(self.before_validators, pre_ctx):
             return pre_ctx.value, not pre_ctx.dropped, pre_errors
 
-        if pre_ctx.value is None and self._is_nullable(pre_ctx):
+        if pre_ctx.value is None and _eval_condition(self.nullable, pre_ctx):
             return None, True, pre_errors
 
         if not isinstance(pre_ctx.value, list):
@@ -904,6 +1071,8 @@ class ListNode(SchemaNode):
         item_errors: list[Any] = []
         has_item_error = False
         is_object_list = isinstance(self.item, ObjectNode)
+        # LEGACY(4-arg): drop empty {} items left by 4-arg converters such as
+        # convert_from_extras.
         drop_empty = bool(self.metadata.get("drop_empty_items"))
         if path:
             _write_path(root, path, validated)
@@ -956,8 +1125,7 @@ def tree_validator(
     ``field.value`` directly (for instance, ``field.value = None``).
 
     Set ``on_missing=True`` to run even when the field is not present in the
-    input.
-
+    input. By default, validator is skipped if value is missing.
     """
 
     def decorator(func: TreeValidatorFn) -> TreeValidatorFn:
@@ -976,6 +1144,12 @@ def is_tree_validator(fn: Any) -> bool:
 
 
 def _resolve_validator(spec: ValidatorSpec) -> Callable[..., Any]:
+    """Resolve validator spec to a callable validator function.
+
+    For string it discovers validator via `get_validator`. Any other value is
+    assumed to be already resolved validator and returned as is.
+
+    """
     return get_validator(spec) if isinstance(spec, str) else spec
 
 
@@ -984,6 +1158,10 @@ def _parse_path(path: str | Sequence[PathSegment]) -> FieldPath:
         return ()
 
     if isinstance(path, str):
+        # this may cause a problem if there is a dictionary that has numeric
+        # strings as keys, i.e `{"11": "value"}`. But it's probably
+        # responsibility of the caller to use tuple-style instead, i.e. ("11",
+        # ).
         return tuple(int(part) if part.isdigit() else part for part in path.split("."))
 
     return tuple(path)
@@ -1063,6 +1241,7 @@ def _write_path(root: Any, path: FieldPath, value: Any) -> None:
         current[leaf] = value
 
 
+# LEGACY(4-arg): only used by _FlatDataProxy.__delitem__.
 def _delete_path(root: Any, path: FieldPath) -> Any:
     if not path:
         return missing
@@ -1079,12 +1258,15 @@ def _delete_path(root: Any, path: FieldPath) -> Any:
     return missing
 
 
+# LEGACY(4-arg): flat-dict and error proxies emulating navl's
+# (key, data, errors, context) validator interface.
 class _FlatDataProxy(MutableMapping[FlattenKey, Any]):
     """Navl-compatible flat-dict view over a tree for legacy 4-arg validators."""
 
     def __init__(self, field_ctx: FieldContext) -> None:
         self._ctx = field_ctx
 
+    @override
     def __getitem__(self, key: FlattenKey) -> Any:
         if key == self._ctx.path:
             if self._ctx.dropped:
@@ -1095,6 +1277,7 @@ class _FlatDataProxy(MutableMapping[FlattenKey, Any]):
             raise KeyError(key)
         return val
 
+    @override
     def __setitem__(self, key: FlattenKey, value: Any) -> None:
         if key == self._ctx.path:
             self._ctx.value = value
@@ -1104,6 +1287,7 @@ class _FlatDataProxy(MutableMapping[FlattenKey, Any]):
             return
         _write_path(self._ctx.root, key, value)
 
+    @override
     def __delitem__(self, key: FlattenKey) -> None:
         if key == self._ctx.path:
             self._ctx.dropped = True
@@ -1133,19 +1317,23 @@ class _FlatDataProxy(MutableMapping[FlattenKey, Any]):
             flat[self._ctx.path] = self._ctx.value
         return flat
 
+    @override
     def __iter__(self):
         return iter(self._flatten_keys())
 
+    @override
     def __len__(self) -> int:
         return len(self._flatten_keys())
 
 
+# LEGACY(4-arg): error bucket backing _FlatErrorProxy.
 class _FlatErrorBucket(list[str]):
     def __init__(self, field_ctx: FieldContext, key: FlattenKey) -> None:
         super().__init__()
         self._ctx = field_ctx
         self._key = key
 
+    @override
     def append(self, item: str) -> None:
         super().append(item)
         if self._key == self._ctx.path:
@@ -1154,6 +1342,7 @@ class _FlatErrorBucket(list[str]):
             _record_error_at(self._ctx.all_errors, self._key, item)
 
 
+# LEGACY(4-arg): flat-key error dict view for 4-arg validators.
 class _FlatErrorProxy(dict[FlattenKey, list[str]]):
     def __init__(self, field_ctx: FieldContext) -> None:
         super().__init__()
@@ -1183,6 +1372,7 @@ def _callable_arity(fn: Callable[..., Any]) -> int:
 
 
 def _runs_on_missing(fn: Callable[..., Any], *, pass_missing: bool) -> bool:
+    """Check if validator runs on missing values."""
     if is_tree_validator(fn):
         return bool(getattr(fn, "_tree_on_missing", False))
     return pass_missing
@@ -1212,6 +1402,7 @@ def _invoke_validator(
         elif arity == 2:
             field_ctx.value = fn(field_ctx.value, field_ctx.context)
         elif arity == 4:
+            # LEGACY(4-arg): dispatch navl (key, data, errors, context) validator.
             flat_data = _FlatDataProxy(field_ctx)
             flat_errors = _FlatErrorProxy(field_ctx)
             fn(field_ctx.path, flat_data, flat_errors, field_ctx.context)
@@ -1291,6 +1482,8 @@ def validate_tree(
     partial: bool = False,
 ) -> tuple[DataDict, ErrorDict]:
     """Validate ``data`` against ``root_node`` into ``(data_dict, error_dict)``."""
+    # LEGACY(4-arg): 4-arg navl validators (e.g. convert_to_extras) read
+    # ``context["schema_keys"]``.
     schema_keys = root_node.metadata.get("navl_schema_keys") or list(
         root_node.fields.keys()
     )

@@ -24,6 +24,8 @@ from .nodes import (
 )
 
 
+# LEGACY(4-arg): adapts navl ``__before`` / ``__after`` 4-arg hooks
+# (e.g. duplicate_extras_key, collect_prefix_validate) to run on a node.
 def _wrap_navl_hook(
     validators: list[ValidatorSpec],
     hook_name: str,
@@ -231,6 +233,8 @@ class NavlAdapter(SchemaAdapter):
         return FieldNode(
             required=False,
             core_validators=items,
+            # LEGACY(4-arg): unknown leading validator may be a 4-arg missing
+            # handler (e.g. default(), convert_from_extras).
             pass_missing_to_validators=True,
         )
 
