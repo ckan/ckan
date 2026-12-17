@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from typing import Any
-
+from typing_extensions import override
 from ckan.common import _
 
 
 class Missing:
+    @override
     def __str__(self) -> str:
         raise Invalid(_("Missing value"))
 
@@ -15,16 +16,7 @@ class Missing:
     def __complex__(self) -> complex:
         raise Invalid(_("Missing value"))
 
-    def __long__(self) -> int:
-        raise Invalid(_("Missing value"))
-
     def __float__(self) -> float:
-        raise Invalid(_("Missing value"))
-
-    def __oct__(self) -> str:
-        raise Invalid(_("Missing value"))
-
-    def __hex__(self) -> str:
         raise Invalid(_("Missing value"))
 
     def __len__(self) -> int:
@@ -37,11 +29,13 @@ missing = Missing()
 class DictizationError(Exception):
     error: str | None
 
+    @override
     def __str__(self) -> str:
         if hasattr(self, "error") and self.error:
             return f"{self.__class__.__name__}: {self.error!r}"
         return self.__class__.__name__
 
+    @override
     def __repr__(self) -> str:
         if hasattr(self, "error") and self.error:
             return f"<{self.__class__.__name__} {self.error!r}>"
@@ -71,7 +65,7 @@ class StopOnError(DictizationError):
 
 
 class SchemaAdapterError(TypeError):
-    """Raised when a raw schema object cannot be adapted into Tree IR."""
+    """Raised when a raw schema object cannot be adapted into tree representation."""
 
 
 class UnknownSchema(KeyError):

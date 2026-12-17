@@ -9,7 +9,7 @@ from file_keeper import Registry
 import ckan.lib.navl.validators as navl_validators
 import ckan.plugins as p
 
-from .exc import DataError, SchemaAdapterError
+from .exc import DataError, SchemaAdapterError, missing
 from .nodes import (
     FieldContext,
     FieldNode,
@@ -19,7 +19,6 @@ from .nodes import (
     ValidatorSpec,
     _run_pipeline,
     is_tree_validator,
-    missing,
     tree_validator,
 )
 
@@ -29,13 +28,13 @@ from .nodes import (
 def _wrap_navl_hook(
     validators: list[ValidatorSpec],
     hook_name: str,
-    known_fields: set[str],
 ) -> ValidatorSpec:
     @tree_validator
     def _navl_hook(field_ctx: FieldContext) -> Any:
         hook_errors: list[str] = []
         is_dict = isinstance(field_ctx.value, dict)
         if hook_name == "__before" and is_dict:
+            known_fields = field_ctx._known_fields
             extras = {
                 k: field_ctx.value.pop(k)
                 for k in list(field_ctx.value.keys())
@@ -98,18 +97,18 @@ class SchemaAdapter(ABC):
 
         Prefer checking the type of the ``raw_schema`` against expected
         class. Avoid returning ``True`` for all plain callable factory
-        functions: you can accidetally try to adapt function that produces
-        dictionary with classic navl-schema.
+        functions: you can accidentally try to adapt a function that produces
+        a dictionary with classic navl-schema.
         """
 
     def can_adapt_field(self, raw_field: Any) -> bool:
         """Return True if this adapter can convert a field-level spec.
 
         Defaults to ``self.can_adapt(raw_field)``. This method is used for
-        field-level objects passed to ``add_field()``, ``replace()``, or
-        ``adapt_node()``. If current adapter cannot adapt the field, other
-        adapters will be checked. In this way you can mix different field
-        types(marshmallow and pydantic) in the same schema.
+        field-level objects passed to ``add_field()`` or ``replace()``. If the
+        current adapter cannot adapt the field, other adapters will be
+        checked. In this way you can mix different field types (marshmallow
+        and pydantic) in the same schema.
         """
         return self.can_adapt(raw_field)
 
@@ -137,9 +136,8 @@ class NavlAdapter(SchemaAdapter):
         return isinstance(raw_schema, Mapping)
 
     def can_adapt_field(self, raw_field: Any) -> bool:
-        return (
-            isinstance(raw_field, (Mapping, list, tuple, str))
-            or callable(raw_field)
+        return isinstance(raw_field, (Mapping, list, tuple, str)) or (
+            callable(raw_field) and not isinstance(raw_field, type)
         )
 
     def to_node(self, raw_schema: Any) -> SchemaNode:
@@ -147,7 +145,9 @@ class NavlAdapter(SchemaAdapter):
             return self._adapt_dict(raw_schema)
         if isinstance(raw_schema, (list, tuple)):
             return self._adapt_validator_list(list(raw_schema))
-        if isinstance(raw_schema, str) or callable(raw_schema):
+        if isinstance(raw_schema, str) or (
+            callable(raw_schema) and not isinstance(raw_schema, type)
+        ):
             return self._adapt_validator_list([raw_schema])
         raise SchemaAdapterError(
             f"NavlAdapter cannot adapt {type(raw_schema).__name__}"
@@ -158,45 +158,49 @@ class NavlAdapter(SchemaAdapter):
             unknown="collect",
             metadata={"navl_schema_keys": list(raw_dict.keys())},
         )
-        known_fields = {
-            k for k in raw_dict if not k.startswith("__")
-        }
         for key, spec in raw_dict.items():
             if key == "__before":
                 hooks = self._as_list(spec)
                 if all(is_tree_validator(v) for v in hooks):
                     obj.before_validators.extend(hooks)
                 else:
-                    obj.before_validators.append(
-                        _wrap_navl_hook(hooks, "__before", known_fields)
-                    )
+                    obj.before_validators.append(_wrap_navl_hook(hooks, "__before"))
             elif key == "__after":
                 hooks = self._as_list(spec)
                 if all(is_tree_validator(v) for v in hooks):
                     obj.after_validators.extend(hooks)
                 else:
-                    obj.after_validators.append(
-                        _wrap_navl_hook(hooks, "__after", known_fields)
-                    )
+                    obj.after_validators.append(_wrap_navl_hook(hooks, "__after"))
             elif key == "__extras":
                 self._apply_extras_spec(obj, self._as_list(spec))
             elif key == "__junk":
                 # Tree engine routes all unknown structures to ``__extras`` /
                 # ``unknown`` policy; ignore legacy ``__junk`` entries.
                 continue
-            elif isinstance(spec, Mapping):
-                # Classic navl edge case: nested dict means a list of dicts.
-                obj.fields[key] = ListNode(
-                    item=self._adapt_dict(spec),
-                    required=False,
-                    before_validators=[_navl_require_list_of_dicts],
-                    metadata={"drop_empty_items": True},
-                )
-            elif isinstance(spec, SchemaNode):
-                obj.fields[key] = spec.clone()
             else:
-                obj.fields[key] = self._adapt_validator_list(self._as_list(spec))
+                obj.fields[key] = self._adapt_field_spec(spec)
         return obj
+
+    def _adapt_field_spec(self, spec: Any) -> SchemaNode:
+        if isinstance(spec, Mapping):
+            # Classic navl edge case: nested dict means a list of dicts.
+            return ListNode(
+                item=self._adapt_dict(spec),
+                required=False,
+                before_validators=[_navl_require_list_of_dicts],
+                metadata={"drop_empty_items": True},
+            )
+        if isinstance(spec, SchemaNode):
+            return spec.clone()
+        if isinstance(getattr(spec, "root", None), ObjectNode) and callable(
+            getattr(spec, "validate", None)
+        ):
+            return spec.root.clone()
+        if isinstance(spec, type):
+            raise SchemaAdapterError(
+                f"NavlAdapter cannot adapt class {spec.__name__}"
+            )
+        return self._adapt_validator_list(self._as_list(spec))
 
     def _apply_extras_spec(
         self, obj: ObjectNode, validators: list[ValidatorSpec]

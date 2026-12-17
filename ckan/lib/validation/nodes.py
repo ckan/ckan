@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import copy
 import inspect
-from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from typing_extensions import Self, override
@@ -32,8 +32,8 @@ class _Unless:
 
     This is used to implement the `unless` logic, where the base condition is
     evaluated only if none of the guard conditions are satisfied. For example,
-    `field.forbid().optional(is_sysadmin)` will produce filed, which is
-    forbidden for standard user and optional for sysadmin.
+    `field.forbid().optional(is_sysadmin)` will produce a field which is
+    forbidden for standard users and optional for sysadmins.
 
     For simple scenario above it would be easier to write
     `field.forbid(not_sysadmin)`, but when you are combining more than 2
@@ -53,7 +53,7 @@ class _Unless:
 def _unless(guard: Predicate, prev: Condition) -> Condition:
     """Rely on previous condition unless guard is truthy."""
     # this is pure logic. `_unless(is_admin, False)`. If user is admin, result
-    # is `False` because of guard. If user is not an adming, result is `False`
+    # is `False` because of guard. If user is not an admin, result is `False`
     # because of static second argument of the `_unless`. So it's cheaper to
     # directly return constant result here.
     if prev is False:
@@ -62,17 +62,16 @@ def _unless(guard: Predicate, prev: Condition) -> Condition:
     # when modifiers are chained,
     # i.e. `.optional(...).required(...).forbidden(...)`, `prev` will be
     # already wrapped into `_Unless`. For this scenario, keep existing guards,
-    # so that new elements does not forget previously configured conditions.
+    # so that new elements do not forget previously configured conditions.
     if isinstance(prev, _Unless):
         # in this way we avoid additional work when identical conditions are
-        # added for the same
-        # flag. I.e. `.optional(is_admin).optional(is_admin)` detects duplicate
-        # condition and ignores second occurence. I cannot imagine situation
-        # where we want to check the same thing multiple times, unless user
-        # relies on some nasty side-effects of the condition. Still, if you
-        # find that repeatingly calling the same condition may have sense, feel
-        # free to drop this conditional block - it only exists for slight
-        # performance improvements.
+        # added for the same flag. I.e. `.optional(is_admin).optional(is_admin)`
+        # detects a duplicate condition and ignores the second occurrence. I
+        # cannot imagine a situation where we want to check the same thing
+        # multiple times, unless the user relies on some nasty side-effects of
+        # the condition. Still, if you find that repeatedly calling the same
+        # condition may make sense, feel free to drop this conditional block -
+        # it only exists for slight performance improvements.
         if guard in prev.guards:
             return prev
         return _Unless(prev.base, (*prev.guards, guard))
@@ -110,12 +109,12 @@ class FieldContext:
     """Current value of the field being validated."""
 
     # the dictionary that contains the field. In case of nested structures,
-    # such as list of resoruces, ``parent`` contains a dictionary with the
+    # such as list of resources, ``parent`` contains a dictionary with the
     # currently validated resource.
     parent: dict[str, Any] | list[Any]
     """Parent mapping containing the field being validated."""
 
-    # the top-level dictionary with data. When validating top level vields,
+    # the top-level dictionary with data. When validating top level fields,
     # this is the same as ``parent``.
     root: dict[str, Any]
     """Root dictionary of the entire data structure being validated."""
@@ -133,13 +132,17 @@ class FieldContext:
     dropped: bool = False
     """Whether the field is going to be removed from ``parent``."""
 
-    child_errors: dict[str, Any] = field(default_factory=dict)
-    """Container for object errors used during execution of before/after hooks."""
+    child_errors: dict[str, Any] | list[Any] = field(default_factory=dict)
+    """Container for child errors used during execution of before/after hooks."""
 
     # LEGACY(4-arg): distinguishes FieldContext.drop() / dropped=True (halts
     # pipeline) from 4-arg ``del data[key]`` which must continue (e.g.
     # keep_extras + free_tags_only).
     _halt_on_drop: bool = True
+
+    # LEGACY(4-arg): current ObjectNode's known field names for navl ``__before``
+    # hooks so dynamically added fields aren't misclassified as ``__extras``.
+    _known_fields: Collection[str] = ()
 
     @property
     def _keep(self) -> bool:
@@ -280,7 +283,7 @@ class SchemaNode:
     metadata: dict[str, Any] = field(default_factory=dict)
     """Additional metadata for the node, used to store arbitrary information."""
 
-    def before(self, *validators: ValidatorSpec, prepend: bool = False) -> SchemaNode:
+    def before(self, *validators: ValidatorSpec, prepend: bool = False) -> Self:
         """Add validators to run before the core validation logic."""
         if prepend:
             self.before_validators = list(validators) + self.before_validators
@@ -288,7 +291,7 @@ class SchemaNode:
             self.before_validators.extend(validators)
         return self
 
-    def after(self, *validators: ValidatorSpec, prepend: bool = False) -> SchemaNode:
+    def after(self, *validators: ValidatorSpec, prepend: bool = False) -> Self:
         """Add validators to run after the core validation logic."""
         if prepend:
             self.after_validators = list(validators) + self.after_validators
@@ -296,7 +299,7 @@ class SchemaNode:
             self.after_validators.extend(validators)
         return self
 
-    def require(self, when: Predicate | None = None) -> SchemaNode:
+    def require(self, when: Predicate | None = None) -> Self:
         """Mark the field as required.
 
         When ``when`` is omitted, the field is unconditionally required.
@@ -307,13 +310,13 @@ class SchemaNode:
             self.required = True
             self.ignored = False
             self.forbidden = False
+            self.pass_missing_to_validators = False
 
         else:
             self.required = when
             self.ignored = _unless(when, self.ignored)
             self.forbidden = _unless(when, self.forbidden)
 
-        self.pass_missing_to_validators = False
         return self
 
     def optional(
@@ -322,7 +325,7 @@ class SchemaNode:
         *,
         default: Any = UNSET,
         default_factory: Callable[[], Any] | None = None,
-    ) -> SchemaNode:
+    ) -> Self:
         """Mark the field as non-required, with an optional default value.
 
         If field is missing from the input, field has its before validators
@@ -339,13 +342,13 @@ class SchemaNode:
             self.required = False
             self.ignored = False
             self.forbidden = False
+            self.pass_missing_to_validators = False
 
         else:
             self.required = _unless(when, self.required)
             self.ignored = _unless(when, self.ignored)
             self.forbidden = _unless(when, self.forbidden)
 
-        self.pass_missing_to_validators = False
         if default_factory is not None:
             self.default = UNSET
             self.default_factory = default_factory
@@ -356,12 +359,12 @@ class SchemaNode:
 
         return self
 
-    def allow_none(self, when: Condition = True) -> SchemaNode:
+    def allow_none(self, when: Condition = True) -> Self:
         """Mark the field as nullable, allowing None values."""
         self.nullable = when
         return self
 
-    def ignore(self, when: Predicate | None = None) -> SchemaNode:
+    def ignore(self, when: Predicate | None = None) -> Self:
         """Mark the field as ignored during validation."""
         if when is None:
             self.ignored = True
@@ -375,7 +378,7 @@ class SchemaNode:
             self.forbidden = _unless(when, self.forbidden)
         return self
 
-    def forbid(self, when: Predicate | None = None) -> SchemaNode:
+    def forbid(self, when: Predicate | None = None) -> Self:
         """Mark the field as forbidden, indicating that it should not be present."""
         if when is None:
             self.forbidden = True
@@ -389,7 +392,7 @@ class SchemaNode:
             self.ignored = _unless(when, self.ignored)
         return self
 
-    def clear_validators(self) -> SchemaNode:
+    def clear_validators(self) -> Self:
         """Clear all validators from the node."""
         self.before_validators.clear()
         self.core_validators.clear()
@@ -463,6 +466,9 @@ class SchemaNode:
         )
         return bool(self.nullable(ctx))
 
+    def _known_fields(self) -> Collection[str]:
+        return ()
+
     def _prepare_before_value(self, value: Any) -> Any:
         """Prepare the value for before_validators.
 
@@ -497,6 +503,7 @@ class SchemaNode:
             errors=errors,
             all_errors=all_errors,
             context=context,
+            _known_fields=self._known_fields(),
         )
         continued = _run_pipeline(self.before_validators, pre_ctx, pass_missing=False)
         return pre_ctx, continued
@@ -708,7 +715,8 @@ class SchemaNode:
             # validators are skipped. To apply after validators, either disable
             # nullable flag, or do not use `default`.
             if not self.after_validators or (
-                default_val is None and eval_flag(self.nullable)
+                default_val is None
+                and self._allows_none(None, path, parent, root, all_errors, context)
             ):
                 return default_val, True, pre_errors
 
@@ -886,6 +894,10 @@ class ListNode(SchemaNode):
                 context,
                 partial=partial,
             )
+            if len(validated) <= idx:
+                validated.append(val)
+            else:
+                validated[idx] = val
             if self._record_item_error(item_errors, err, is_object_list=is_object_list):
                 has_item_error = True
             if keep and not (drop_empty and is_object_list and val == {}):
@@ -904,6 +916,7 @@ class ListNode(SchemaNode):
                 errors=post_errors,
                 all_errors=all_errors,
                 context=context,
+                child_errors=item_errors if has_item_error else [],
             )
             if _run_pipeline(self.core_validators, post_ctx):
                 _run_pipeline(self.after_validators, post_ctx)
@@ -930,6 +943,10 @@ class ObjectNode(SchemaNode):
 
     unknown: UnknownPolicy | list[ValidatorSpec] = "ignore"
     """Policy for handling unknown fields not defined in ``fields``."""
+
+    @override
+    def _known_fields(self) -> Collection[str]:
+        return self.fields
 
     @override
     def _prepare_before_value(self, value: Any) -> Any:
@@ -1028,9 +1045,12 @@ class ObjectNode(SchemaNode):
             context,
         )
 
+        if pre_errors:
+            node_errors.setdefault("__before", []).extend(pre_errors)
+
         result_val: Any = output
         keep = True
-        post_errors: list[str] = list(pre_errors)
+        post_errors: list[str] = []
         # apply core and after validators to the node itself. At this point
         # content of the node(all fields) is validated and you can additionally
         # check that node itself does not contains more than N keys, or that
@@ -1054,9 +1074,6 @@ class ObjectNode(SchemaNode):
 
         if post_errors:
             node_errors.setdefault("__after", []).extend(post_errors)
-
-        if not path and all_errors:
-            _merge_errors(node_errors, all_errors)
 
         return result_val, keep, node_errors
 
@@ -1229,7 +1246,7 @@ class ObjectNode(SchemaNode):
         elif self.unknown == "forbid":
             for k in unknown_data:
                 node_errors[k] = [
-                    _("The input field {name} was not expected.").format(name=k)
+                    _("The input field %(name)s was not expected.") % {"name": k}
                 ]
 
 
@@ -1238,8 +1255,8 @@ def tree_validator(
     *,
     on_missing: bool = False,
 ) -> Any:
-    """Decorator tree-aware validator that receives field context intead of raw
-    value during validation.
+    """Decorator for a tree-aware validator that receives field context instead
+    of raw value during validation.
 
     Return a non-``None`` value to update ``field.value``, or mutate
     ``field.value`` directly (for instance, ``field.value = None``).
@@ -1312,6 +1329,55 @@ def _ensure_path_parent(root: Any, path: FieldPath) -> Any:
     return current
 
 
+def _is_nested_error_list(items: list[Any]) -> bool:
+    return bool(items) and isinstance(items[0], (dict, list))
+
+
+def _coerce_error_container(existing: Any, *, expect_list: bool) -> Any:
+    if expect_list:
+        return []
+    if isinstance(existing, list) and existing and not _is_nested_error_list(existing):
+        return {"__schema": existing}
+    return {}
+
+
+def _ensure_error_parent(root_errors: dict[str, Any], path: FieldPath) -> Any:
+    current: Any = root_errors
+    for idx, segment in enumerate(path[:-1]):
+        next_is_int = isinstance(path[idx + 1], int)
+        expected = list if next_is_int else dict
+        if isinstance(segment, int) and isinstance(current, list):
+            while len(current) <= segment:
+                current.append(expected())
+            if not isinstance(current[segment], expected):
+                current[segment] = _coerce_error_container(
+                    current[segment], expect_list=next_is_int
+                )
+            current = current[segment]
+        elif isinstance(current, dict):
+            key = str(segment) if isinstance(segment, int) else segment
+            if key not in current or not isinstance(current[key], expected):
+                current[key] = _coerce_error_container(
+                    current.get(key), expect_list=next_is_int
+                )
+            current = current[key]
+        else:
+            return None
+    return current
+
+
+def _append_error_value(existing: Any, message: str) -> Any:
+    if isinstance(existing, dict):
+        existing.setdefault("__schema", []).append(message)
+        return existing
+    if isinstance(existing, list):
+        if _is_nested_error_list(existing):
+            return [message]
+        existing.append(message)
+        return existing
+    return [message]
+
+
 def _record_error_at(
     root_errors: dict[str, Any],
     path: FieldPath,
@@ -1322,19 +1388,17 @@ def _record_error_at(
         root_errors.setdefault("__schema", []).append(message)
         return
 
-    current = _ensure_path_parent(root_errors, path)
+    current = _ensure_error_parent(root_errors, path)
     leaf = path[-1]
-    if isinstance(leaf, int):
+    if isinstance(leaf, int) and isinstance(current, list):
         while len(current) <= leaf:
             current.append([])
-        if isinstance(current[leaf], list):
-            current[leaf].append(message)
-        else:
-            current[leaf] = [message]
+        current[leaf] = _append_error_value(current[leaf], message)
+    elif isinstance(current, dict):
+        key = str(leaf) if isinstance(leaf, int) else leaf
+        current[key] = _append_error_value(current.get(key), message)
     else:
-        bucket = current.setdefault(leaf, [])
-        if isinstance(bucket, list):
-            bucket.append(message)
+        root_errors.setdefault("__schema", []).append(message)
 
 
 def _read_path(root: Any, path: FieldPath, default: Any = missing) -> Any:
@@ -1587,32 +1651,39 @@ def _run_pipeline(
     return True
 
 
-def _merge_error_lists(target: list[Any], source: list[Any]) -> None:
-    """Merge lists of errors, handling nested dictionaries and lists appropriately."""
-    if (
-        target
-        and source
-        and isinstance(target[0], dict)
-        and isinstance(source[0], dict)
-    ):
+def _merge_nested_error_lists(target: list[Any], source: list[Any]) -> None:
+    if isinstance(target[0], dict):
         while len(target) < len(source):
             target.append({})
         for idx, item in enumerate(source):
             if isinstance(item, dict):
                 _merge_errors(target[idx], item)
-
-    elif (
-        target
-        and source
-        and isinstance(target[0], list)
-        and isinstance(source[0], list)
-    ):
+    else:
         while len(target) < len(source):
             target.append([])
         for idx, item in enumerate(source):
             if isinstance(item, list):
                 _merge_error_lists(target[idx], item)
 
+
+def _merge_error_lists(target: list[Any], source: list[Any]) -> None:
+    """Merge lists of errors, handling nested dictionaries and lists appropriately."""
+    if not source:
+        return
+    if not target:
+        target.extend(source)
+        return
+
+    target_nested = _is_nested_error_list(target)
+    source_nested = _is_nested_error_list(source)
+
+    if target_nested and source_nested:
+        if type(target[0]) is type(source[0]):
+            _merge_nested_error_lists(target, source)
+    elif target_nested:
+        target[:] = source
+    elif source_nested:
+        return
     else:
         target.extend(source)
 
@@ -1628,6 +1699,19 @@ def _merge_errors(target: dict[str, Any], source: dict[str, Any]) -> None:
 
         elif isinstance(target[key], dict) and isinstance(val, dict):
             _merge_errors(target[key], val)
+
+        elif isinstance(target[key], dict) and isinstance(val, list):
+            if val and not _is_nested_error_list(val):
+                target[key].setdefault("__schema", []).extend(val)
+
+        elif isinstance(target[key], list) and isinstance(val, dict):
+            if target[key] and not _is_nested_error_list(target[key]):
+                target[key] = {
+                    **val,
+                    "__schema": [*target[key], *val.get("__schema", [])],
+                }
+            else:
+                target[key] = val
 
         else:
             target[key] = val
@@ -1676,8 +1760,12 @@ def validate_tree(
         ctx,
         partial=partial,
     )
-    cleaned_errors = _clean_errors(raw_errors)
-    if not isinstance(cleaned_errors, dict):
-        cleaned_errors = {"__schema": cleaned_errors} if cleaned_errors else {}
+    if isinstance(raw_errors, dict):
+        merged_errors: dict[str, Any] = raw_errors
+    else:
+        merged_errors = {"__schema": raw_errors} if raw_errors else {}
+    if all_errors:
+        _merge_errors(merged_errors, all_errors)
+    cleaned_errors = _clean_errors(merged_errors)
     result_data = validated if (keep and isinstance(validated, dict)) else {}
     return result_data, cleaned_errors

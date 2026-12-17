@@ -169,9 +169,17 @@ class FieldHandle:
         parent, key, target = _resolve_target(container, _split_schema_path(subpath))
         return FieldHandle(parent, key, target)
 
+    def has_field(self, subpath: SchemaPath) -> bool:
+        container = self._as_object_node()
+        try:
+            _resolve_target(container, _split_schema_path(subpath))
+            return True
+        except KeyError:
+            return False
+
     def add_field(
         self,
-        name: str,
+        path: SchemaPath,
         spec: Any = None,
         *,
         required: Condition | None = None,
@@ -179,7 +187,9 @@ class FieldHandle:
         default_factory: Callable[[], Any] | None = None,
         nullable: Condition | None = None,
     ) -> FieldHandle:
-        container = self._as_object_node()
+        container, field_name = _resolve_container_for_add(
+            self._as_object_node(), _split_schema_path(path)
+        )
         node = _build_field_node(
             spec,
             required=required,
@@ -187,8 +197,21 @@ class FieldHandle:
             default_factory=default_factory,
             nullable=nullable,
         )
-        container.fields[name] = node
-        return FieldHandle(container, name, node)
+        container.fields[field_name] = node
+        return FieldHandle(container, field_name, node)
+
+    def remove_field(self, subpath: SchemaPath) -> FieldHandle:
+        self.field(subpath).remove()
+        return self
+
+    def set_unknown(
+        self, policy: UnknownPolicy | list[ValidatorSpec] | tuple[ValidatorSpec, ...]
+    ) -> FieldHandle:
+        container = self._as_object_node()
+        container.unknown = (
+            list(policy) if isinstance(policy, (list, tuple)) else policy
+        )
+        return self
 
     def _as_object_node(self) -> ObjectNode:
         if isinstance(self._node, ObjectNode):
@@ -209,16 +232,16 @@ def _build_field_node(
     nullable: Condition | None = None,
 ) -> SchemaNode:
     node: SchemaNode = FieldNode() if spec is None else adapt_node(spec)
+    if default_factory is not None:
+        node.optional(default_factory=default_factory)
+    elif default is not UNSET:
+        node.optional(default=default)
     if required is False:
         node.optional()
     elif required is True:
         node.require()
     elif required is not None:
         node.require(required)
-    if default_factory is not None:
-        node.optional(default_factory=default_factory)
-    elif default is not UNSET:
-        node.optional(default=default)
     if nullable is not None:
         node.allow_none(nullable)
     return node
@@ -373,11 +396,11 @@ def get_schema(
     if not schemas:
         schemas.collect()
 
-    if variant is None:
+    if not variant:
         name, variant = _normalize_schema_key(name)
 
     entry = schemas.get((name, variant))
-    if not entry:
+    if entry is None:
         raise UnknownSchema(f"Validation schema {name} (variant={variant}) not found")
 
     schema = adapt_schema(entry)

@@ -1157,3 +1157,225 @@ class TestIValidationSchemaPlugin:
             assert not second.has_field("mutated")
         finally:
             schemas.pop(("instance_demo", None))
+
+    def test_add_field_preserves_required_with_default(self):
+        is_admin = lambda fc: bool(fc.context.get("admin"))  # noqa: E731
+        schema = ValidationSchema()
+        schema.add_field("role", required=is_admin, default="member")
+        schema.add_field("strict", required=True, default="fallback")
+
+        data, errors = schema.validate({}, context={"admin": False})
+        assert data == {"role": "member"}
+        assert errors == {"strict": ["Missing value"]}
+
+        _, errors = schema.validate({"strict": "ok"}, context={"admin": True})
+        assert errors == {"role": ["Missing value"]}
+
+    def test_get_schema_empty_dict_and_empty_variant(self):
+        from ckan.lib.validation import schemas
+
+        schemas.collect()
+        schemas.register(("empty_demo", None), {})
+        try:
+            s1 = get_schema("empty_demo")
+            s2 = get_schema("empty_demo", variant="")
+            assert s1.validate({"a": 1}) == ({"__extras": {"a": 1}}, {})
+            assert s2.validate({"a": 1}) == ({"__extras": {"a": 1}}, {})
+        finally:
+            schemas.pop(("empty_demo", None))
+
+    def test_navl_adapter_rejects_unregistered_class(self):
+        class DummyModel:
+            pass
+
+        schema = ValidationSchema()
+        with pytest.raises(SchemaAdapterError):
+            schema.add_field("item", DummyModel)
+        with pytest.raises(SchemaAdapterError):
+            adapt_schema({"item": DummyModel})
+
+    def test_root_before_cross_field_errors_preserved_on_early_exit(self):
+        @tree_validator
+        def record_and_drop(fc: FieldContext):
+            fc.add_error("Bad title", path="title")
+            fc.drop()
+
+        schema = ValidationSchema(
+            ObjectNode(fields={"title": FieldNode()})
+        ).before(record_and_drop)
+        data, errors = schema.validate({"title": "x"})
+        assert data == {}
+        assert errors == {"title": ["Bad title"]}
+
+    def test_conditional_require_preserves_pass_missing_on_navl_field(self):
+        is_admin = lambda fc: bool(fc.context.get("admin"))  # noqa: E731
+        schema = adapt_schema({"role": [nv.default("viewer")]})
+        schema.field("role").require(is_admin)
+
+        data, errors = schema.validate({}, context={"admin": False})
+        assert errors == {}
+        assert data == {"role": "viewer"}
+
+        _, errors = schema.validate({}, context={"admin": True})
+        assert errors == {"role": ["Missing value"]}
+
+    def test_error_recording_and_merging_conflicting_containers(self):
+        @tree_validator
+        def add_conflicting(fc: FieldContext):
+            fc.add_error("Invalid address", path="address")
+            fc.add_error("Too few items", path="items")
+            fc.add_error("Indexed root error", path=(0,))
+
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "trigger": FieldNode(core_validators=[add_conflicting]),
+                    "address": ObjectNode(
+                        fields={"city": FieldNode(required=True)}
+                    ),
+                    "items": ListNode(
+                        item=ObjectNode(fields={"url": FieldNode(required=True)})
+                    ),
+                }
+            )
+        )
+        _, errors = schema.validate({"trigger": "go", "address": {}, "items": [{}]})
+        assert errors == {
+            "address": {"city": ["Missing value"], "__schema": ["Invalid address"]},
+            "items": ["Too few items"],
+            "0": ["Indexed root error"],
+        }
+
+    def test_list_node_child_errors_and_scalar_parent_visibility(self):
+        seen_parents: list[list[Any]] = []
+        after_has_errors: list[bool] = []
+
+        @tree_validator
+        def check_item(fc: FieldContext):
+            seen_parents.append(list(fc.parent))
+            if fc.value == "bad":
+                fc.add_error("Bad item")
+                return None
+            return fc.value.upper()
+
+        @tree_validator
+        def check_list_after(fc: FieldContext):
+            after_has_errors.append(fc.has_errors)
+
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "tags": ListNode(
+                        item=FieldNode(core_validators=[check_item]),
+                        after_validators=[check_list_after],
+                    )
+                }
+            )
+        )
+        data, errors = schema.validate({"tags": ["a", "b"]})
+        assert errors == {}
+        assert data == {"tags": ["A", "B"]}
+        assert seen_parents == [[], ["A"]]
+        assert after_has_errors == [False]
+
+        after_has_errors.clear()
+        _, errors = schema.validate({"tags": ["a", "bad"]})
+        assert errors == {"tags": [[], ["Bad item"]]}
+        assert after_has_errors == [True]
+
+    def test_callable_nullable_receives_none_for_default_none(self):
+        seen_values: list[Any] = []
+
+        def allow_when_none(fc: FieldContext) -> bool:
+            seen_values.append(fc.value)
+            return fc.value is None
+
+        @tree_validator
+        def should_not_run(fc: FieldContext):
+            fc.add_error("Ran after validator")
+
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "x": FieldNode(
+                        default=None,
+                        nullable=allow_when_none,
+                        after_validators=[should_not_run],
+                    )
+                }
+            )
+        )
+        data, errors = schema.validate({})
+        assert errors == {}
+        assert data == {"x": None}
+        assert seen_values == [None]
+
+    def test_navl_dict_accepts_nested_validation_schema(self):
+        addr = ValidationSchema(
+            ObjectNode(fields={"city": FieldNode(required=True)})
+        )
+        schema = adapt_schema({"address": addr})
+        data, errors = schema.validate({"address": {"city": "Kyiv"}})
+        assert errors == {}
+        assert data == {"address": {"city": "Kyiv"}}
+
+        _, errors = schema.validate({"address": {}})
+        assert errors == {"address": {"city": ["Missing value"]}}
+
+    def test_field_handle_parity_methods(self):
+        schema = ValidationSchema(
+            ObjectNode(fields={"address": ObjectNode(fields={"city": FieldNode()})})
+        )
+        handle = schema.field("address")
+        assert handle.has_field("city")
+        assert not handle.has_field("zip")
+
+        handle.add_field("meta", ObjectNode())
+        handle.add_field("meta.code", required=True)
+        assert handle.has_field("meta.code")
+
+        handle.set_unknown("forbid")
+        _, errors = schema.validate({"address": {"meta": {}, "extra": 1}})
+        assert errors == {
+            "address": {
+                "meta": {"code": ["Missing value"]},
+                "extra": ["The input field extra was not expected."],
+            }
+        }
+
+        handle.remove_field("meta.code")
+        assert not handle.has_field("meta.code")
+
+    def test_object_before_validator_errors_under_before_key(self):
+        @tree_validator
+        def warn_before(fc: FieldContext):
+            fc.add_error("Before warning")
+
+        schema = ValidationSchema(
+            ObjectNode(fields={"name": FieldNode(required=True)})
+        ).before(warn_before)
+        _, errors = schema.validate({})
+        assert errors == {
+            "__before": ["Before warning"],
+            "name": ["Missing value"],
+        }
+
+    def test_navl_before_hook_recognizes_dynamically_added_fields(self):
+        seen_extras: list[Any] = []
+
+        def before_hook(key, data, errors, context):
+            seen_extras.append(dict(data.get(("__extras",), {})))
+
+        base = adapt_schema({"name": [nv.unicode_safe], "__before": [before_hook]})
+        cloned = base.clone()
+        cloned.add_field("added", [nv.unicode_safe])
+
+        data, errors = cloned.validate({"name": "a", "added": "b", "other": "c"})
+        assert errors == {}
+        assert data == {"name": "a", "added": "b", "__extras": {"other": "c"}}
+        assert seen_extras == [{"other": "c"}]
+
+        # Original schema's hook still treats ``added`` as unknown.
+        seen_extras.clear()
+        base.validate({"name": "a", "added": "b"})
+        assert seen_extras == [{"added": "b"}]
