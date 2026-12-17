@@ -93,9 +93,8 @@ def package_collaborator_list(context: Context, data_dict: DataDict) -> AuthResu
     pkg = model.Package.get(data_dict["id"])
     user_obj = model.User.get(user)
 
-    assert pkg
-    assert user_obj
-    if not authz.can_manage_collaborators(pkg.id, user_obj.id):
+    if (not pkg or not user_obj
+        or not authz.can_manage_collaborators(pkg.id, user_obj.id)):
         return {
             "success": False,
             "msg": _("User %s not authorized to list collaborators from this dataset")
@@ -198,8 +197,8 @@ def package_collaborator_create(context: Context, data_dict: DataDict) -> AuthRe
 
     pkg = model.Package.get(data_dict["id"])
     user_obj = model.User.get(user)
-    assert pkg and user_obj
-    if not authz.can_manage_collaborators(pkg.id, user_obj.id):
+    if (not pkg or not user_obj
+        or not authz.can_manage_collaborators(pkg.id, user_obj.id)):
         return {
             "success": False,
             "msg": _("User %s not authorized to add collaborators to this dataset")
@@ -351,8 +350,8 @@ def package_collaborator_delete(context: Context, data_dict: DataDict) -> AuthRe
     pkg = model.Package.get(data_dict["id"])
     user_obj = model.User.get(user)
 
-    assert pkg and user_obj
-    if not authz.can_manage_collaborators(pkg.id, user_obj.id):
+    if (not pkg or not user_obj
+        or not authz.can_manage_collaborators(pkg.id, user_obj.id)):
         return {
             "success": False,
             "msg": _("User %s not authorized to remove collaborators from this dataset")
