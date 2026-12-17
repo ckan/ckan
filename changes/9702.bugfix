@@ -1,0 +1,1 @@
+Fixed server error in package collaborator auth functions when auth didn't pass.
