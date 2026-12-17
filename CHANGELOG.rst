@@ -16,7 +16,7 @@ Migration notes
 ---------------
 
 - The minimum Python version for this version is **Python 3.11**. It has been tested up
-  to Python 3.15
+  to Python 3.14
 
 Security fixes
 --------------
