@@ -181,7 +181,9 @@ class NavlAdapter(SchemaAdapter):
             elif key == "__extras":
                 self._apply_extras_spec(obj, self._as_list(spec))
             elif key == "__junk":
-                obj.junk_validators.extend(self._as_list(spec))
+                # Tree engine routes all unknown structures to ``__extras`` /
+                # ``unknown`` policy; ignore legacy ``__junk`` entries.
+                continue
             elif isinstance(spec, Mapping):
                 # Classic navl edge case: nested dict means a list of dicts.
                 obj.fields[key] = ListNode(

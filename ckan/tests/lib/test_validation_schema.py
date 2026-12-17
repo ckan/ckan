@@ -97,6 +97,44 @@ class TestTreeIR:
         _, errors = schema.validate({"address": "not-a-dict"})
         assert errors == {"address": ["Must be a dictionary"]}
 
+    def test_scalar_and_nested_list_errors_preserve_positions(self):
+        @tree_validator
+        def flag_third_tag(fc: FieldContext):
+            fc.add_error("Bad third tag", path=("tags", 2))
+            return fc.value
+
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "tags": ListNode(item=FieldNode(core_validators=["not_empty"])),
+                    "matrix": ListNode(
+                        item=ListNode(item=FieldNode(core_validators=["not_empty"]))
+                    ),
+                    "trigger": FieldNode(core_validators=[flag_third_tag]),
+                }
+            )
+        )
+
+        # Valid scalar & nested lists produce no errors
+        data, errors = schema.validate(
+            {"tags": ["a", "b"], "matrix": [["x"], ["y", "z"]]}
+        )
+        assert errors == {}
+        assert data == {"tags": ["a", "b"], "matrix": [["x"], ["y", "z"]]}
+
+        # Positional errors for scalar lists, nested lists, and merged cross-field error
+        _, errors = schema.validate(
+            {
+                "tags": ["hehe", "", "hoho", ""],
+                "matrix": [["ok"], ["", "ok"]],
+                "trigger": "go",
+            }
+        )
+        assert errors == {
+            "tags": [[], ["Missing value"], ["Bad third tag"], ["Missing value"]],
+            "matrix": [[], [["Missing value"], []]],
+        }
+
     def test_partial_validation_skips_required_and_defaults(self):
         schema = ValidationSchema(
             ObjectNode(
@@ -720,6 +758,60 @@ class TestPresenceCombinations:
         data, err = schema.validate({"email": "USER@EXAMPLE.COM"})
         assert err == {}
         assert data == {"email": "user@example.com"}
+
+    def test_dropped_consistency_across_pipeline(self):
+        ran_after: list[str] = []
+
+        @tree_validator
+        def drop_by_attr(fc: FieldContext):
+            fc.dropped = True
+
+        @tree_validator
+        def should_not_run(fc: FieldContext):
+            ran_after.append(str(fc.name))
+            return fc.value
+
+        def legacy_del(key, data, errors, context):
+            del data[key]
+
+        @tree_validator
+        def set_missing_and_stop(fc: FieldContext):
+            fc.value = tk.missing
+            raise tk.StopOnError
+
+        @tree_validator
+        def drop_root(fc: FieldContext):
+            fc.drop()
+
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "a": FieldNode(
+                        before_validators=[drop_by_attr],
+                        core_validators=[should_not_run],
+                        after_validators=[should_not_run],
+                    ),
+                    "obj": ObjectNode(
+                        before_validators=[legacy_del],
+                        fields={"k": FieldNode(required=True)},
+                    ),
+                    "items": ListNode(
+                        item=FieldNode(core_validators=[set_missing_and_stop])
+                    ),
+                }
+            )
+        )
+        data, err = schema.validate({"a": "x", "obj": {"k": "v"}, "items": ["1"]})
+        assert err == {}
+        assert data == {"items": []}
+        assert ran_after == []
+
+        root_drop_schema = ValidationSchema(
+            ObjectNode(fields={"a": FieldNode()}, after_validators=[drop_root])
+        )
+        data, err = root_drop_schema.validate({"a": "x"})
+        assert err == {}
+        assert data == {}
 
     def test_disjoint_predicates_are_order_independent(self):
         is_admin = lambda fc: bool(fc.context.get("admin"))  # noqa: E731

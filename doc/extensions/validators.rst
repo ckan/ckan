@@ -1166,14 +1166,56 @@ accept predicates directly:
        lambda fc: not fc.context.get("user_is_admin")
    )
 
-Unknown-key handling (``__extras``)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Unknown-key handling (``__extras`` and ``__junk``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Classic ``"__extras": [ignore]`` and ``"__extras": [keep_extras]`` continue to
-work inside navl dicts. On ``ValidationSchema``, the root unknown-key policy
-can be changed explicitly with
-:py:meth:`~ckan.lib.validation.ValidationSchema.set_unknown`
-(``"ignore"``, ``"keep"``, ``"forbid"``, or ``"collect"``).
+work inside navl dicts. On ``ValidationSchema``, the unknown-key policy on the
+root :py:class:`~ckan.lib.validation.ObjectNode` can be configured explicitly
+with :py:meth:`~ckan.lib.validation.ValidationSchema.set_unknown`:
+
+* ``"ignore"``: silently drop undeclared keys
+* ``"keep"``: preserve undeclared keys directly in the output dictionary
+* ``"forbid"``: reject any undeclared key with a validation error
+* ``"collect"``: gather all undeclared keys under ``output["__extras"]``
+
+.. note::
+
+   What happened to ``__junk``?
+
+   In classic navl, flattening split unknown fields into two buckets - flat
+   keys went into ``__extras``, while undeclared nested structures (such as
+   lists of dicts) landed in ``__junk``. Because ``ValidationSchema`` validates
+   trees directly without flattening, **all** undeclared keys - including
+   nested dicts and lists of dicts - are now handled uniformly by unknown
+   policy and ``__junk`` is never populated (classic ``"__junk"`` entries in
+   navl dicts are ignored by
+   :py:class:`~ckan.lib.validation.adapter.NavlAdapter`).
+
+   If an extension previously read complex undeclared fields from ``__junk``,
+   update it to either:
+
+   * Read them from ``__extras`` (using ``schema.set_unknown("collect")`` or
+     custom ``__extras`` validators),
+   * Keep them directly on the output dict with ``schema.set_unknown("keep")``,
+     or
+   * Declare the nested field explicitly on the schema with
+     ``schema.add_field(...)``.
+
+.. code-block:: python
+
+   # Collect all unknown fields (including nested lists/dicts) into __extras
+   schema.set_unknown("collect")
+   data, errors = schema.validate(
+       {"name": "pkg", "custom_items": [{"k": "v"}]}
+   )
+   assert data == {"name": "pkg", "__extras": {"custom_items": [{"k": "v"}]}}
+
+   # Or keep unknown fields directly at the top level
+   schema.set_unknown("keep")
+
+   # Or forbid any undeclared field
+   schema.set_unknown("forbid")
 
 What is new in ``ValidationSchema``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1307,9 +1349,10 @@ compatibility mechanisms:
 * :py:class:`~ckan.lib.validation.adapter.NavlAdapter` translates classic dict
   schemas into tree. Leading ``ignore``, ``empty``, ``not_missing``,
   ``not_empty``, and ``ignore_missing`` are transformed into node flags; nested
-  dicts transformed into ``ListNode(item=ObjectNode(...))``; and ``__before``,
-  ``__after``, ``__extras``, and ``__junk`` hooks are adapted into
-  corresponding validators or policy for unknown values.
+  dicts transformed into ``ListNode(item=ObjectNode(...))``; ``__before``,
+  ``__after``, and ``__extras`` hooks are adapted into corresponding validators
+  or ``unknown`` policies (while legacy ``__junk`` entries are ignored because
+  all undeclared structures now go through ``unknown`` / ``__extras``).
 * When ``_invoke_validator()`` dispatches a 4-argument function, it wraps the
   current ``FieldContext`` in lightweight ``_FlatDataProxy`` and
   ``_FlatErrorProxy`` objects that translate flat tuple-key reads, writes,
