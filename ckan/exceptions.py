@@ -38,3 +38,7 @@ class HelperError(Exception):
 
 class CkanDeprecationWarning(DeprecationWarning):
     pass
+
+
+class NameConflict(Exception):
+    pass

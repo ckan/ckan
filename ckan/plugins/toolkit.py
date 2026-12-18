@@ -20,13 +20,11 @@ import packaging.version as pv
 from ckan.logic import (  # noqa
     get_action,
     check_access,
-    get_validator,
     chained_auth_function,
     chained_action,
     NotFound,
     NotAuthorized,
     ValidationError,
-    UnknownValidator,
     get_or_bust,
     side_effect_free,
     auth_sysadmins_check,
@@ -34,7 +32,6 @@ from ckan.logic import (  # noqa
     auth_disallow_anonymous_access,
     fresh_context,
     validate,
-    schema,
 )
 
 import ckan.plugins.blanket as blanket
@@ -45,10 +42,14 @@ from ckan.lib.jobs import (
     job_from_id,
 )
 from ckan.logic.validators import Invalid
+from ckan.lib.validation import (
+    validator_args,
+    get_schema,
+    get_validator,
+)
+from ckan.lib.validation.exc import StopOnError, UnknownValidator, missing
 from ckan.lib.navl.dictization_functions import (
     validate as navl_validate,
-    missing,
-    StopOnError,
 )
 from ckan.lib.helpers import (
     helper_functions as h,
@@ -138,6 +139,7 @@ __all__ = [
     "get_endpoint",
     "get_job_queue",
     "get_or_bust",
+    "get_schema",
     "get_site_user",
     "get_validator",
     "h",
@@ -164,7 +166,6 @@ __all__ = [
 
 get_converter = get_validator
 validate_action_data = validate
-validator_args = schema.validator_args
 
 
 # Wrapper for the render_snippet function as it uses keywords rather than

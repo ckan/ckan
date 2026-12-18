@@ -155,4 +155,6 @@ def test_convert_from_extras_does_not_crash_when_extras_row_has_no_id():
     data, errors = validate(data_dict, schema, context)
 
     assert data["custom_text"] == "Hi"
-    assert errors == {"extras": [{"key": [u"Missing value"]}]}
+    assert errors == {
+        "extras": [{"key": ["Missing value"], "value": ["Missing value"]}]
+    }

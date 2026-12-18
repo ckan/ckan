@@ -31,6 +31,11 @@ if TYPE_CHECKING:
     from ckan.config.middleware.flask_app import CKANFlask
     from ckan.config.declaration import Declaration, Key
     from ckan.lib.files import Storage
+    from ckan.lib.validation import (
+        SchemaAdapter,
+        SchemaKey,
+        ValidationSchema,
+    )
 
 
 AttachmentWithType = Union[
@@ -75,6 +80,7 @@ __all__ = [
     "ISignal",
     "INotifier",
     "IFiles",
+    "IValidationSchema",
 ]
 
 
@@ -2527,3 +2533,53 @@ class INotifier(Interface):
 
         """
         return False
+
+
+class IValidationSchema(Interface):
+    """Allow plugins to register, modify, and adapt validation schemas.
+
+    Schemas are normalized into a canonical tree
+    :py:class:`~ckan.lib.validation.ValidationSchema`. This way plugins can
+    modify fields without knowing which underlying adapter originally built the
+    schema.
+    """
+
+    def get_validation_schemas(self) -> dict[SchemaKey, Any]:
+        """Return a mapping of schema names (``(name, variant)`` pairs or
+        ``"name:variant"`` strings) to schema definitions or factories.
+
+        Example::
+
+            def get_validation_schemas(self) -> Mapping[SchemaKey, Any]:
+                return {
+                    "user_create": {"name": ["not_empty"]},
+                    "user_create:sysadmin": {"name": [default("sysadmin")]},
+                    ("dataset", None): default_dataset_schema,
+                    ("dataset", "showcase"): showcase_schema,
+                }
+        """
+        return {}
+
+    def modify_validation_schema(
+        self,
+        name: str,
+        schema: ValidationSchema,
+        variant: str | None = None,
+        context: Context | None = None,
+    ) -> ValidationSchema | None:
+        """Modify a validation schema in-place or return a new one.
+
+        Example:
+
+            def modify_validation_schema(self, name, schema, variant, context):
+                if name == "file_create":
+                    schema.field("hash").require()
+                    schema.field("name").replace([default("unnamed"), "unicode_safe"])
+        """
+
+    def get_validation_schema_adapters(self) -> Iterable[SchemaAdapter]:
+        """Return custom :py:class:`~ckan.lib.validation.SchemaAdapter`
+        instances for adapting external schema libraries (e.g. pydantic,
+        marshmallow) into CKAN's canonical tree representation.
+        """
+        return []
