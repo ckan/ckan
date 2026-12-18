@@ -40,12 +40,14 @@ def include_name(name, type_, parent_names):
             # keep migration information from extensions
             return False
 
-        # tracking and activity tables were created in a core migration
+        # tracking, activity and relationships tables were created in core migrations
         if not plugin_loaded('tracking') and name in (
                 'tracking_raw', 'tracking_summary'):
             return False
         if not plugin_loaded('activity') and name in (
                 'activity', 'activity_detail'):
+            return False
+        if not plugin_loaded('relationships') and name == 'package_relationship':
             return False
 
     return True

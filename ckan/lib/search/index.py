@@ -4,7 +4,6 @@ from __future__ import annotations
 import socket
 import string
 import logging
-import collections
 import json
 import re
 from dateutil.parser import parse, ParserError as DateParserError
@@ -193,23 +192,6 @@ class PackageSearchIndex(SearchIndex):
             for (okey, nkey) in resource_fields + resource_extras:
                 pkg_dict[nkey] = pkg_dict.get(nkey, []) + [resource.get(okey, u'')]
         pkg_dict.pop('resources', None)
-
-        rel_dict: dict[str, list[Any]] = collections.defaultdict(list)
-        subjects = pkg_dict.pop("relationships_as_subject", [])
-        objects = pkg_dict.pop("relationships_as_object", [])
-        for rel in objects:
-            type = model.PackageRelationship.forward_to_reverse_type(rel['type'])
-            pkg = model.Package.get(rel['subject_package_id'])
-            assert pkg
-            rel_dict[type].append(pkg.name)
-        for rel in subjects:
-            type = rel['type']
-            pkg = model.Package.get(rel['object_package_id'])
-            assert pkg
-            rel_dict[type].append(pkg.name)
-        for key, value in rel_dict.items():
-            if key not in pkg_dict:
-                pkg_dict[key] = value
 
         pkg_dict[TYPE_FIELD] = PACKAGE_TYPE
 
