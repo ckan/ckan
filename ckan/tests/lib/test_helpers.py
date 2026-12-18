@@ -22,12 +22,13 @@ from ckan.tests import helpers, factories
 
 class BaseUrlFor(object):
     @pytest.fixture(autouse=True)
-    def request_context(self, monkeypatch, ckan_config, app):
+    def request_context(self, monkeypatch: pytest.MonkeyPatch, ckan_config, make_app):
         monkeypatch.setitem(ckan_config, "ckan.site_url", "http://example.com")
-        self.request_context = app.flask_app.test_request_context()
-        self.request_context.push()
-        yield
-        self.request_context.pop()
+        with make_app().flask_app.test_request_context():
+            yield
+        # reset APPLICATION_ROOT and SERVER_NAME
+        monkeypatch.undo()
+        make_app()
 
 
 class TestHelpersUrlForStatic(BaseUrlFor):
@@ -113,7 +114,7 @@ class TestHelpersUrlFor(BaseUrlFor):
     @pytest.mark.ckan_config("ckan.root_path", "/foo/{{LANG}}")
     def test_url_for_with_locale_object(self):
         url = "/foo/de/dataset/my_dataset"
-        generated_url = h.url_for("/dataset/my_dataset", locale=Locale("de"))
+        generated_url = h.url_for("dataset.read", id="my_dataset", locale=Locale("de"))
         assert generated_url == url
 
     @pytest.mark.ckan_config("ckan.root_path", "/my/prefix")
@@ -173,7 +174,7 @@ class TestHelpersUrlFor(BaseUrlFor):
     )
     def test_url_for_string_route_with_query_param(self, extra, exp):
         assert (
-            h.url_for("/dataset/my_dataset", **extra) ==
+            h.url_for_static("/dataset/my_dataset", **extra) ==
             h.url_for("dataset.read", id="my_dataset", **extra) ==
             exp
         )
@@ -181,10 +182,27 @@ class TestHelpersUrlFor(BaseUrlFor):
     def test_url_for_string_route_with_list_query_param(self):
         extra = {'multi': ['foo', 27, 27.3, True, None]}
         assert (
-            h.url_for("/dataset/my_dataset", **extra) ==
+            h.url_for_static("/dataset/my_dataset", **extra) ==
             h.url_for("dataset.read", id="my_dataset", **extra) ==
             "/dataset/my_dataset?multi=foo&multi=27&multi=27.3&multi=True"
         )
+
+    def test_current_url_without_query_string(self, test_request_context):
+        with test_request_context("/dataset"):
+            assert h.current_url() == "/dataset"
+        with test_request_context("/dataset?q=test"):
+            assert h.current_url() == "/dataset?q=test"
+
+
+def test_url_for_outside_request_context_invalid_locale_and_https(
+    monkeypatch, ckan_config, make_app
+):
+    monkeypatch.setitem(ckan_config, "ckan.site_url", "https://example.com")
+    make_app()
+    assert h.url_for("home.index", locale="not-a-locale") == "/"
+    assert h.url_for("home.index", _external=True) == "https://example.com/"
+    monkeypatch.undo()
+    make_app()
 
 
 class TestHelpersUrlForFlaskandPylons(BaseUrlFor):
@@ -195,7 +213,7 @@ class TestHelpersUrlForFlaskandPylons(BaseUrlFor):
 
     def test_url_for_flask_route_old_syntax(self):
         url = "/api/3"
-        generated_url = h.url_for(controller="api", action="get_api", ver=3)
+        generated_url = h.url_for("api.get_api", ver=3)
         assert generated_url == url
 
     def test_url_for_flask_route_new_syntax_external(self):
@@ -212,7 +230,7 @@ class TestHelpersUrlForFlaskandPylons(BaseUrlFor):
     def test_url_for_flask_route_old_syntax_external(self):
         url = "http://example.com/api/3"
         generated_url = h.url_for(
-            controller="api", action="get_api", ver=3, _external=True
+            "api.get_api", ver=3, _external=True
         )
         assert generated_url == url
 
@@ -220,14 +238,14 @@ class TestHelpersUrlForFlaskandPylons(BaseUrlFor):
     def test_url_for_flask_route_old_syntax_external_with_root_path(self):
         url = "http://example.com/data/api/3"
         generated_url = h.url_for(
-            controller="api", action="get_api", ver=3, _external=True
+            "api.get_api", ver=3, _external=True
         )
         assert generated_url == url
 
     def test_url_for_flask_route_old_syntax_qualified(self):
         url = "http://example.com/api/3"
         generated_url = h.url_for(
-            controller="api", action="get_api", ver=3, qualified=True
+            "api.get_api", ver=3, qualified=True
         )
         assert generated_url == url
 
@@ -235,7 +253,7 @@ class TestHelpersUrlForFlaskandPylons(BaseUrlFor):
     def test_url_for_flask_route_old_syntax_qualified_with_root_path(self):
         url = "http://example.com/data/api/3"
         generated_url = h.url_for(
-            controller="api", action="get_api", ver=3, qualified=True
+            "api.get_api", ver=3, qualified=True
         )
         assert generated_url == url
 
@@ -246,7 +264,7 @@ class TestHelpersUrlForFlaskandPylons(BaseUrlFor):
 
     def test_url_for_flask_route_old_syntax_site_url(self):
         url = "/api/3"
-        generated_url = h.url_for(controller="api", action="get_api", ver=3)
+        generated_url = h.url_for("api.get_api", ver=3)
         assert generated_url == url
 
     def test_url_for_flask_route_new_syntax_request_context(self, app):
