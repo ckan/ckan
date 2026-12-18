@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 
 
 def _get_local_functions(module: ModuleType) -> list[tuple[str, Callable[..., Any]]]:
+    """Collect all functions defined in the given module, excluding private ones."""
     return inspect.getmembers(
         module,
         lambda fn: (
@@ -29,11 +30,13 @@ def _get_local_functions(module: ModuleType) -> list[tuple[str, Callable[..., An
 
 
 def _import_module_functions(module_path: str) -> dict[str, Callable[..., Any]]:
+    """Import a module by its path and return a dictionary of its local functions."""
     module = importlib.import_module(module_path)
     return dict(_get_local_functions(module))
 
 
 def collect_validators() -> dict[str, types.Validator | types.ValidatorFactory]:
+    """Collect all validator functions from specified modules and plugins."""
     result: dict[str, types.Validator | types.ValidatorFactory] = {}
     for module_path in (
         "ckan.lib.navl.validators",
@@ -45,13 +48,7 @@ def collect_validators() -> dict[str, types.Validator | types.ValidatorFactory]:
     result["OneOf"] = result["one_of"]
 
     for plugin in p.PluginImplementations(p.IValidators):
-        for name, fn in plugin.get_validators().items():
-            log.debug(
-                "Validator function %s from plugin %s was inserted",
-                name,
-                plugin.name,
-            )
-            result[name] = fn
+        result.update(plugin.get_validators())
 
     return result
 

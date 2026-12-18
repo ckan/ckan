@@ -1379,3 +1379,31 @@ class TestIValidationSchemaPlugin:
         seen_extras.clear()
         base.validate({"name": "a", "added": "b"})
         assert seen_extras == [{"added": "b"}]
+
+    def test_legacy_4arg_reads_and_pops_extras_and_assigns_errors(self):
+        def split_date_validator(key, data, errors, context):
+            extras = data.get(key[:-1] + ("__extras",))
+            if not extras:
+                return
+            date_key = key[:-1] + (key[-1] + "_date",)
+            raw_date = extras.get(key[-1] + "_date")
+            if raw_date:
+                del extras[key[-1] + "_date"]
+            errors[date_key] = []
+            if raw_date == "bad":
+                errors[date_key].append("Date format incorrect")
+            elif raw_date:
+                data[key] = f"{raw_date}T00:00:00"
+
+        schema = adapt_schema(
+            {
+                "dt": [split_date_validator],
+                "__extras": [nv.ignore],
+            }
+        )
+        data, errors = schema.validate({"dt_date": "2024-01-01", "unused": "x"})
+        assert errors == {}
+        assert data == {"dt": "2024-01-01T00:00:00"}
+
+        _, errors = schema.validate({"dt_date": "bad"})
+        assert errors == {"dt_date": ["Date format incorrect"]}

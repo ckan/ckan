@@ -2,7 +2,14 @@ from __future__ import annotations
 
 import copy
 import inspect
-from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from typing_extensions import Self, override
@@ -1022,6 +1029,13 @@ class ObjectNode(SchemaNode):
         if path:
             _write_path(root, path, output)
 
+        # LEGACY(4-arg): expose undeclared keys at ``__extras`` during field
+        # validation so 4-arg validators can read or pop companion keys before
+        # the unknown policy runs.
+        exposed_extras = bool(unknown_data) and "__extras" not in self.fields
+        if exposed_extras:
+            output["__extras"] = unknown_data
+
         # validate standard fields, defined in schema
         self._validate_fields(
             raw_mapping,
@@ -1033,6 +1047,9 @@ class ObjectNode(SchemaNode):
             context,
             partial=partial,
         )
+
+        if exposed_extras and output.get("__extras") is unknown_data:
+            output.pop("__extras", None)
 
         # validate extra fields and collect them into `__extras`
         self._apply_unknown_policy(
@@ -1551,6 +1568,11 @@ class _FlatErrorBucket(list[str]):
         else:
             _record_error_at(self._ctx.all_errors, self._key, item)
 
+    @override
+    def extend(self, items: Iterable[str]) -> None:
+        for item in items:
+            self.append(item)
+
 
 # LEGACY(4-arg): flat-key error dict view for 4-arg validators.
 class _FlatErrorProxy(dict[FlattenKey, list[str]]):
@@ -1560,8 +1582,17 @@ class _FlatErrorProxy(dict[FlattenKey, list[str]]):
 
     def __missing__(self, key: FlattenKey) -> list[str]:
         bucket = _FlatErrorBucket(self._ctx, key)
-        self[key] = bucket
+        super().__setitem__(key, bucket)
         return bucket
+
+    @override
+    def __setitem__(self, key: FlattenKey, value: list[str]) -> None:
+        if isinstance(value, _FlatErrorBucket):
+            super().__setitem__(key, value)
+            return
+        bucket = _FlatErrorBucket(self._ctx, key)
+        bucket.extend(value)
+        super().__setitem__(key, bucket)
 
 
 def _callable_arity(fn: Callable[..., Any]) -> int:

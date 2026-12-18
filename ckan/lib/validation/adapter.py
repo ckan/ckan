@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from typing import Any
-
+from typing_extensions import override
 from file_keeper import Registry
 
 import ckan.lib.navl.validators as navl_validators
@@ -69,6 +69,7 @@ def _wrap_navl_hook(
 
 @tree_validator
 def _navl_require_list_of_dicts(field_ctx: FieldContext) -> Any:
+    """Validator of the existing CKAN rule that requires combining lists with dicts.."""
     val = field_ctx.value
     if not isinstance(val, list):
         raise DataError(
@@ -82,7 +83,7 @@ def _navl_require_list_of_dicts(field_ctx: FieldContext) -> Any:
 
 
 class SchemaAdapter(ABC):
-    """Contract for adapting external schema definitions into CKAN's Tree IR.
+    """Contract for adapting external schema definitions into tree representation.
 
     External plugins implement ``IValidationSchema.get_validation_schema_adapters()`` to
     register custom adapters (for example Pydantic or Marshmallow).
@@ -132,28 +133,35 @@ class NavlAdapter(SchemaAdapter):
 
     name = "navl"
 
+    @override
     def can_adapt(self, raw_schema: Any) -> bool:
         return isinstance(raw_schema, Mapping)
 
+    @override
     def can_adapt_field(self, raw_field: Any) -> bool:
         return isinstance(raw_field, (Mapping, list, tuple, str)) or (
             callable(raw_field) and not isinstance(raw_field, type)
         )
 
+    @override
     def to_node(self, raw_schema: Any) -> SchemaNode:
         if isinstance(raw_schema, Mapping):
             return self._adapt_dict(raw_schema)
+
         if isinstance(raw_schema, (list, tuple)):
             return self._adapt_validator_list(list(raw_schema))
+
         if isinstance(raw_schema, str) or (
             callable(raw_schema) and not isinstance(raw_schema, type)
         ):
             return self._adapt_validator_list([raw_schema])
+
         raise SchemaAdapterError(
             f"NavlAdapter cannot adapt {type(raw_schema).__name__}"
         )
 
     def _adapt_dict(self, raw_dict: Mapping[str, Any]) -> ObjectNode:
+        """Convert a classic navl dict schema into an ObjectNode tree."""
         obj = ObjectNode(
             unknown="collect",
             metadata={"navl_schema_keys": list(raw_dict.keys())},
@@ -165,23 +173,29 @@ class NavlAdapter(SchemaAdapter):
                     obj.before_validators.extend(hooks)
                 else:
                     obj.before_validators.append(_wrap_navl_hook(hooks, "__before"))
+
             elif key == "__after":
                 hooks = self._as_list(spec)
                 if all(is_tree_validator(v) for v in hooks):
                     obj.after_validators.extend(hooks)
                 else:
                     obj.after_validators.append(_wrap_navl_hook(hooks, "__after"))
+
             elif key == "__extras":
                 self._apply_extras_spec(obj, self._as_list(spec))
+
             elif key == "__junk":
-                # Tree engine routes all unknown structures to ``__extras`` /
+                # Tree engine saves all unknown structures to ``__extras`` via
                 # ``unknown`` policy; ignore legacy ``__junk`` entries.
                 continue
+
             else:
                 obj.fields[key] = self._adapt_field_spec(spec)
+
         return obj
 
     def _adapt_field_spec(self, spec: Any) -> SchemaNode:
+        """Convert a classic navl field spec into a SchemaNode."""
         if isinstance(spec, Mapping):
             # Classic navl edge case: nested dict means a list of dicts.
             return ListNode(
@@ -190,34 +204,41 @@ class NavlAdapter(SchemaAdapter):
                 before_validators=[_navl_require_list_of_dicts],
                 metadata={"drop_empty_items": True},
             )
+
         if isinstance(spec, SchemaNode):
             return spec.clone()
+
         if isinstance(getattr(spec, "root", None), ObjectNode) and callable(
             getattr(spec, "validate", None)
         ):
             return spec.root.clone()
+
         if isinstance(spec, type):
-            raise SchemaAdapterError(
-                f"NavlAdapter cannot adapt class {spec.__name__}"
-            )
+            raise SchemaAdapterError(f"NavlAdapter cannot adapt class {spec.__name__}")
+
         return self._adapt_validator_list(self._as_list(spec))
 
     def _apply_extras_spec(
         self, obj: ObjectNode, validators: list[ValidatorSpec]
     ) -> None:
+        """Apply a classic navl ``__extras`` spec to an ObjectNode.
+
+        The spec can be a list of validators, or a single string like "ignore"
+        or "keep_extras".
+        """
         if validators == [navl_validators.ignore] or validators == ["ignore"]:
             obj.unknown = "ignore"
-        elif (
-            validators == [navl_validators.keep_extras]
-            or validators == ["keep_extras"]
-        ):
+
+        elif validators == [navl_validators.keep_extras] or validators == [
+            "keep_extras"
+        ]:
             obj.unknown = "keep"
+
         else:
             obj.unknown = list(validators)
 
-    def _adapt_validator_list(
-        self, validators: Sequence[ValidatorSpec]
-    ) -> FieldNode:
+    def _adapt_validator_list(self, validators: Sequence[ValidatorSpec]) -> FieldNode:
+        """Convert a classic navl list of validators into a FieldNode."""
         items = list(validators)
         if not items:
             return FieldNode(required=False)
@@ -251,9 +272,6 @@ class NavlAdapter(SchemaAdapter):
         return [spec]
 
 
-_NAVL_ADAPTER = NavlAdapter()
-
-
 def collect_adapters() -> dict[str, SchemaAdapter]:
     result: dict[str, SchemaAdapter] = {}
     for plugin in p.PluginImplementations(p.IValidationSchema):
@@ -263,7 +281,8 @@ def collect_adapters() -> dict[str, SchemaAdapter]:
                 or f"{type(adapter).__module__}.{type(adapter).__qualname__}"
             )
             result[key] = adapter
-    result[_NAVL_ADAPTER.name] = _NAVL_ADAPTER
+    adapter = NavlAdapter()
+    result[adapter.name] = adapter
     return result
 
 
