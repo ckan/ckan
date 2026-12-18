@@ -1,6 +1,7 @@
 # encoding: utf-8
 
 import pytest
+import sqlalchemy as sa
 
 import ckan.model as model
 import ckan.tests.factories as factories
@@ -55,3 +56,41 @@ class TestResourceView(object):
         model.repo.commit_and_remove()
 
         assert ResourceView.get(resource_view_dict["id"]) is None
+
+    def test_config_none_stores_sql_null(self):
+        view_dict = factories.ResourceView()
+        view = ResourceView.get(view_dict["id"])
+        view.config = None
+        model.repo.commit_and_remove()
+
+        is_null = model.Session.execute(
+            sa.text("SELECT config IS NULL FROM resource_view WHERE id = :id"),
+            {"id": view_dict["id"]},
+        ).scalar()
+        assert is_null is True
+        assert ResourceView.get(view_dict["id"]).config is None
+
+    @pytest.mark.parametrize(
+        "invalid_json", ["[1, 2]", '"text"', "42", "true", "null"]
+    )
+    def test_config_rejects_non_object(self, invalid_json):
+        view_dict = factories.ResourceView()
+        with pytest.raises(sa.exc.IntegrityError):
+            model.Session.execute(
+                sa.text(
+                    "UPDATE resource_view SET config = CAST(:val AS jsonb)"
+                    " WHERE id = :id"
+                ),
+                {"val": invalid_json, "id": view_dict["id"]},
+            )
+            model.Session.commit()
+        model.Session.rollback()
+
+    def test_config_in_place_mutation(self):
+        view_dict = factories.ResourceView()
+        view = ResourceView.get(view_dict["id"])
+        view.config["nested"] = {"items": [1, "x"]}
+        model.repo.commit_and_remove()
+
+        view = ResourceView.get(view_dict["id"])
+        assert view.config["nested"] == {"items": [1, "x"]}

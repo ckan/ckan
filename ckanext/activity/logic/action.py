@@ -619,7 +619,8 @@ def activity_diff(context: Context, data_dict: DataDict) -> dict[str, Any]:
     activity_objs = [prev_activity, activity]
     try:
         objs = [
-            activity_obj.data[object_type] for activity_obj in activity_objs
+            (activity_obj.data or {})[object_type]
+            for activity_obj in activity_objs
         ]
     except KeyError:
         raise tk.ObjectNotFound("Could not find object in the activity data")
