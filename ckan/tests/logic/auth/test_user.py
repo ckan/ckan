@@ -70,6 +70,15 @@ def test_auth_user_is_allowed_to_create_tokens():
     )
 
 
+def test_auth_user_is_allowed_to_create_tokens_with_user_id():
+    user = factories.User()
+    helpers.call_auth(
+        "api_token_create",
+        {"model": model, "user": user["name"]},
+        user_id=user["id"],
+    )
+
+
 def test_auth_deleted_users_are_always_unauthorized():
     def always_success(x, y):
         return {"success": True}
