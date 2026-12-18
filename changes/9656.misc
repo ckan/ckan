@@ -1,0 +1,4 @@
+Improve bulk DataStore insert, update and upsert performance by processing
+records in PostgreSQL. Set ``collect_errors=true`` on ``datastore_upsert`` to
+return multiple row errors instead of returning only errors from the first
+failing row.

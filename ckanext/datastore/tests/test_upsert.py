@@ -18,6 +18,96 @@ def _search(resource_id):
 
 @pytest.mark.ckan_config("ckan.plugins", "datastore")
 @pytest.mark.usefixtures("clean_datastore", "with_plugins", "with_request_context")
+class TestCollectUpsertErrors:
+    @pytest.fixture
+    def resource_id(self):
+        resource = factories.Resource(url_type="datastore")
+        helpers.call_action(
+            "datastore_create", resource_id=resource["id"],
+            primary_key="key",
+            fields=[
+                {"id": "key", "type": "text"},
+                {"id": "value", "type": "integer"},
+                {"id": "other", "type": "integer"},
+            ],
+            records=[{"key": "original", "value": 1}],
+        )
+        return resource["id"]
+
+    def test_insert_collects_errors_and_rolls_back(self, resource_id):
+        with pytest.raises(ValidationError) as exc:
+            helpers.call_action(
+                "datastore_upsert", resource_id=resource_id,
+                method="insert", collect_errors=True,
+                records=[
+                    {"key": "good", "value": 10},
+                    {"key": "bad1", "value": "wrong1"},
+                    {"key": "bad2", "value": "wrong2"},
+                ],
+            )
+        assert exc.value.error_dict["records"] == {
+            1: ['invalid input syntax for type integer: "wrong1"'],
+            2: ['invalid input syntax for type integer: "wrong2"'],
+        }
+        assert exc.value.error_summary == {
+            "Records": 'invalid input syntax for type integer: "wrong1"'
+        }
+        assert [r["key"] for r in _search(resource_id)["records"]] == ["original"]
+
+    def test_collects_and_sorts_errors_across_batches(self, resource_id):
+        with pytest.raises(ValidationError) as exc:
+            helpers.call_action(
+                "datastore_upsert", resource_id=resource_id,
+                collect_errors=True, include_records=True,
+                records=[
+                    {"key": "original", "value": "bad0"},
+                    {"key": "new", "other": 5},
+                    {"key": "another", "other": "bad2"},
+                    {"key": "four", "value": "bad3"},
+                ],
+            )
+        assert exc.value.error_dict["records"] == {
+            0: ['invalid input syntax for type integer: "bad0"'],
+            2: ['invalid input syntax for type integer: "bad2"'],
+            3: ['invalid input syntax for type integer: "bad3"'],
+        }
+        assert [r["key"] for r in _search(resource_id)["records"]] == ["original"]
+
+    def test_update_missing_records(self, resource_id):
+        with pytest.raises(ValidationError) as exc:
+            helpers.call_action(
+                "datastore_upsert", resource_id=resource_id,
+                method="update", collect_errors=True,
+                records=[
+                    {"key": "original", "value": 100},
+                    {"key": "missing", "value": 2},
+                    {"key": "absent", "value": 3},
+                ],
+            )
+        assert exc.value.error_dict["records"] == {
+            1: ["No matching record found for update"],
+            2: ["No matching record found for update"],
+        }
+        assert _search(resource_id)["records"][0]["value"] == 1
+
+    def test_rolls_back_successful_batch_before_failed_batch(self, resource_id):
+        with pytest.raises(ValidationError) as exc:
+            helpers.call_action(
+                "datastore_upsert", resource_id=resource_id,
+                collect_errors=True,
+                records=[
+                    {"key": "original", "value": 100},
+                    {"key": "bad", "other": "invalid"},
+                ],
+            )
+        assert exc.value.error_dict["records"] == {
+            1: ['invalid input syntax for type integer: "invalid"'],
+        }
+        assert _search(resource_id)["records"][0]["value"] == 1
+
+
+@pytest.mark.ckan_config("ckan.plugins", "datastore")
+@pytest.mark.usefixtures("clean_datastore", "with_plugins", "with_request_context")
 class TestDatastoreUpsert(object):
     # Test action 'datastore_upsert' with 'method': 'upsert'
 
@@ -532,7 +622,7 @@ class TestDatastoreUpsert(object):
             helpers.call_action(
                 "datastore_upsert",
                 resource_id=table["resource_id"],
-                records=[{"spam": "spam"}, {"spam": "EGGS"}, {"spam", "spam"}],
+                records=[{"spam": "spam"}, {"spam": "EGGS"}, {"spam": "spam"}],
                 dry_run=True,
             )
         assert exc.value.error_dict == {
@@ -751,7 +841,7 @@ class TestDatastoreUpsert(object):
 
     @pytest.mark.ckan_config("ckan.plugins", "datastore")
     @pytest.mark.usefixtures("clean_datastore", "with_plugins")
-    def test_upsert_include_records_return_no_duplicates(self):
+    def test_upsert_duplicate_keys_error(self):
         resource = factories.Resource(url_type="datastore")
         data = {
             "resource_id": resource["id"],
@@ -776,12 +866,8 @@ class TestDatastoreUpsert(object):
             ],
             "include_records": True
         }
-        result = helpers.call_action("datastore_upsert", **data)
-        assert 'records' in result
-        assert len(result['records']) == 1
-        for r in result['records']:
-            assert '_id' in r
-            assert r['movie'] == 'Cats: The Making Of'
+        with pytest.raises(ValidationError, match="second time"):
+            helpers.call_action("datastore_upsert", **data)
 
 
 @pytest.mark.ckan_config("ckan.plugins", "datastore")
@@ -1311,7 +1397,7 @@ class TestDatastoreUpdate(object):
 
     @pytest.mark.ckan_config("ckan.plugins", "datastore")
     @pytest.mark.usefixtures("clean_datastore", "with_plugins")
-    def test_update_include_records_return_no_duplicates(self):
+    def test_update_duplicate_keys_error(self):
         resource = factories.Resource(url_type="datastore")
         data = {
             "resource_id": resource["id"],
@@ -1336,12 +1422,8 @@ class TestDatastoreUpdate(object):
             ],
             "include_records": True
         }
-        result = helpers.call_action("datastore_upsert", **data)
-        assert 'records' in result
-        assert len(result['records']) == 1
-        for r in result['records']:
-            assert '_id' in r
-            assert r['movie'] == 'Cats: The Making Of'
+        with pytest.raises(ValidationError, match="Not all rows matched"):
+            helpers.call_action("datastore_upsert", **data)
 
 
 @pytest.mark.ckan_config("ckan.plugins", "datastore")
