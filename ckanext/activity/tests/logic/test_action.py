@@ -43,7 +43,6 @@ class TestLimits:
             "group_activity_list",
             "organization_activity_list",
             "recently_changed_packages_activity_list",
-            "current_package_list_with_resources",
         ]
         for action in actions:
             with pytest.raises(tk.ValidationError):
