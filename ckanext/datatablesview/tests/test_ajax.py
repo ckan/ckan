@@ -74,3 +74,31 @@ def test_datastore_search_raises_not_found_when_table_missing():
                 'datastore_search',
                 resource_id='00000000-0000-0000-0000-000000000000',
             )
+
+
+@pytest.mark.ckan_config("ckan.plugins", "datastore datatables_view")
+@pytest.mark.usefixtures("with_plugins")
+def test_ajax_sort_by_column_with_comma(app):
+    ds = helpers.call_action(
+        'datastore_create',
+        resource={'package_id': factories.Dataset()['id']},
+        fields=[{'id': 'City, State', 'type': 'text'}],
+        records=[{'City, State': 'b'}, {'City, State': 'a'}],
+    )
+    view = factories.ResourceView(
+        view_type='datatables_view',
+        resource_id=ds['resource_id']
+    )
+    resp = app.post(
+        url=url_for('datatablesview.ajax', resource_view_id=view["id"]),
+        data={
+            'draw': 1,
+            'search[value]': '',
+            'start': 0,
+            'length': 50,
+            'order[0][column]': 1,
+            'order[0][dir]': 'asc',
+        },
+    )
+    data = json.loads(resp.data)['data']
+    assert [row['City, State'] for row in data] == ['a', 'b']
