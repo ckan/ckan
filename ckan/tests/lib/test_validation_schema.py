@@ -608,6 +608,49 @@ class TestNavlAdapter:
         _, errors = schema.validate({"dt_date": "bad"})
         assert errors == {"dt_date": ["Date format incorrect"]}
 
+    def test_legacy_4arg_converters_do_not_mutate_caller_input(self):
+        """Test that convert_to_extras and convert_from_extras do not mutate caller lists/dicts."""
+        from ckan.logic import converters as lc
+
+        to_schema = adapt_schema(
+            {
+                "custom_a": [nv.ignore_missing, lc.convert_to_extras],
+                "extras": {
+                    "key": [nv.not_empty],
+                    "value": [nv.ignore_missing],
+                },
+            }
+        )
+        raw_to = {"custom_a": "alpha", "extras": [{"key": "existing", "value": "1"}]}
+        data, errors = to_schema.validate(raw_to)
+        assert errors == {}
+        assert data == {
+            "custom_a": "alpha",
+            "extras": [
+                {"key": "existing", "value": "1"},
+                {"key": "custom_a", "value": "alpha"},
+            ],
+        }
+        assert raw_to == {
+            "custom_a": "alpha",
+            "extras": [{"key": "existing", "value": "1"}],
+        }
+
+        from_schema = adapt_schema(
+            {
+                "custom_a": [lc.convert_from_extras, nv.ignore_missing],
+                "extras": {
+                    "key": [nv.ignore_missing],
+                    "value": [nv.ignore_missing],
+                },
+            }
+        )
+        raw_from = {"extras": [{"key": "custom_a", "value": "alpha"}]}
+        data, errors = from_schema.validate(raw_from)
+        assert errors == {}
+        assert data == {"custom_a": "alpha", "extras": []}
+        assert raw_from == {"extras": [{"key": "custom_a", "value": "alpha"}]}
+
 
 class TestTreeAwareValidators:
     def test_tree_validator_reads_sibling_value(self):

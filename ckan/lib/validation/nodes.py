@@ -941,6 +941,16 @@ class ListNode(SchemaNode):
         return validated, keep, final_errors
 
 
+def _copy_child_container(node: SchemaNode, value: Any) -> Any:
+    if isinstance(node, ListNode) and isinstance(value, list):
+        if isinstance(node.item, ObjectNode):
+            return [dict(item) if isinstance(item, dict) else item for item in value]
+        return list(value)
+    if isinstance(node, ObjectNode) and isinstance(value, dict):
+        return dict(value)
+    return value
+
+
 @dataclass
 class ObjectNode(SchemaNode):
     """Mapping node containing named child ``SchemaNode`` instances."""
@@ -1023,7 +1033,9 @@ class ObjectNode(SchemaNode):
         """Validate the content of the object node."""
         unknown_data = {k: v for k, v in raw_mapping.items() if k not in self.fields}
         output: dict[str, Any] = {
-            k: v for k, v in raw_mapping.items() if k in self.fields
+            k: _copy_child_container(self.fields[k], v)
+            for k, v in raw_mapping.items()
+            if k in self.fields
         }
         active_root = output if not path else root
         if path:
