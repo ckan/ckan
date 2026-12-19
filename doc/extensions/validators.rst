@@ -15,6 +15,7 @@ nodes. Because of this shared representation, extensions can inspect, extend,
 or override individual fields without knowing which library originally defined
 the schema.
 
+
 Quick start
 -----------
 
@@ -242,8 +243,7 @@ can look them up or override them:
    import ckan.plugins as p
    import ckan.plugins.toolkit as tk
 
-   class MyValidatorsPlugin(p.SingletonPlugin):
-       p.implements(p.IValidators)
+   class MyValidatorsPlugin(p.IValidators, p.SingletonPlugin):
 
        def get_validators(self):
            return {

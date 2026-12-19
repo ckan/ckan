@@ -12,4 +12,4 @@ class PydanticSchemaPlugin(p.IValidationSchema, p.SingletonPlugin):
     """Registers the Pydantic v2 schema adapter with CKAN's validation engine."""
     @override
     def get_validation_schema_adapters(self) -> Iterable[v.SchemaAdapter]:
-        return (PydanticAdapter(),)
+        return [PydanticAdapter()]
