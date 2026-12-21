@@ -52,6 +52,7 @@ def default_dashboard_activity_list_schema(
     natural_number_validator: Validator,
     limit_to_configured_maximum: ValidatorFactory,
     ignore_missing: Validator,
+    list_of_strings: Validator,
     datetime_from_timestamp_validator: Validator,
 ):
     schema = default_pagination_schema()
@@ -60,6 +61,8 @@ def default_dashboard_activity_list_schema(
         natural_number_validator,
         limit_to_configured_maximum("ckan.activity_list_limit_max", 100),
     ]
+    schema["activity_types"] = [ignore_missing, list_of_strings]
+    schema["exclude_activity_types"] = [ignore_missing, list_of_strings]
     schema["before"] = [ignore_missing, datetime_from_timestamp_validator]
     schema["after"] = [ignore_missing, datetime_from_timestamp_validator]
     return schema

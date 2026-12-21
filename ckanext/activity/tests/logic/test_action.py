@@ -3291,3 +3291,151 @@ class TestActivityDeleteAll:
                 {"user": user["name"]},
                 {},
             )
+
+
+@pytest.mark.ckan_config("ckan.plugins", "activity")
+@pytest.mark.usefixtures("with_plugins", "clean_db")
+class TestActivityTypesFilters:
+    """`activity_types` and `exclude_activity_types` in the activity lists
+    other than `package_activity_list`, which has its own tests above.
+    """
+
+    def _types(self, activities):
+        return [activity["activity_type"] for activity in activities]
+
+    def test_user_activity_list(self):
+        user = factories.User()
+        factories.Dataset(user=user)
+
+        included = helpers.call_action(
+            "user_activity_list", id=user["id"], activity_types=["new user"]
+        )
+        assert self._types(included) == ["new user"]
+
+        excluded = helpers.call_action(
+            "user_activity_list",
+            id=user["id"],
+            exclude_activity_types=["new user"],
+        )
+        assert self._types(excluded) == ["new package"]
+
+    def test_group_activity_list(self):
+        user = factories.User()
+        group = factories.Group(user=user)
+        group["title"] = "Group with changed title"
+        helpers.call_action(
+            "group_update", context={"user": user["name"]}, **group
+        )
+
+        included = helpers.call_action(
+            "group_activity_list", id=group["id"], activity_types=["new group"]
+        )
+        assert self._types(included) == ["new group"]
+
+        excluded = helpers.call_action(
+            "group_activity_list",
+            id=group["id"],
+            exclude_activity_types=["new group"],
+        )
+        assert self._types(excluded) == ["changed group"]
+
+    def test_organization_activity_list(self):
+        user = factories.User()
+        org = factories.Organization(user=user)
+        org["title"] = "Organization with changed title"
+        helpers.call_action(
+            "organization_update", context={"user": user["name"]}, **org
+        )
+
+        included = helpers.call_action(
+            "organization_activity_list",
+            id=org["id"],
+            activity_types=["new organization"],
+        )
+        assert self._types(included) == ["new organization"]
+
+        excluded = helpers.call_action(
+            "organization_activity_list",
+            id=org["id"],
+            exclude_activity_types=["new organization"],
+        )
+        assert self._types(excluded) == ["changed organization"]
+
+    def test_recently_changed_packages_activity_list(self):
+        user = factories.User()
+        dataset = factories.Dataset(user=user)
+        dataset["title"] = "Dataset with changed title"
+        helpers.call_action(
+            "package_update", context={"user": user["name"]}, **dataset
+        )
+
+        included = helpers.call_action(
+            "recently_changed_packages_activity_list",
+            activity_types=["new package"],
+        )
+        assert self._types(included) == ["new package"]
+
+        excluded = helpers.call_action(
+            "recently_changed_packages_activity_list",
+            exclude_activity_types=["new package"],
+        )
+        assert self._types(excluded) == ["changed package"]
+
+    def test_dashboard_activity_list(self):
+        user = factories.User()
+        factories.Dataset(user=user)
+
+        included = helpers.call_action(
+            "dashboard_activity_list",
+            context={"user": user["id"]},
+            activity_types=["new user"],
+        )
+        assert self._types(included) == ["new user"]
+
+        excluded = helpers.call_action(
+            "dashboard_activity_list",
+            context={"user": user["id"]},
+            exclude_activity_types=["new user"],
+        )
+        assert self._types(excluded) == ["new package"]
+
+    def test_dashboard_excludes_before_the_limit(self):
+        """The excluded activities must not use places of the page: with
+        `limit=1` we get the newest activity that is not excluded.
+        """
+        user = factories.User()
+        dataset = factories.Dataset(user=user)
+        dataset["title"] = "Dataset with changed title"
+        helpers.call_action(
+            "package_update", context={"user": user["name"]}, **dataset
+        )
+
+        activities = helpers.call_action(
+            "dashboard_activity_list",
+            context={"user": user["id"]},
+            exclude_activity_types=["changed package"],
+            limit=1,
+        )
+        assert self._types(activities) == ["new package"]
+
+    @pytest.mark.parametrize(
+        "action",
+        [
+            "user_activity_list",
+            "group_activity_list",
+            "organization_activity_list",
+            "recently_changed_packages_activity_list",
+            "dashboard_activity_list",
+        ],
+    )
+    def test_both_filters_are_not_allowed(self, action):
+        user = factories.User()
+
+        with pytest.raises(tk.ValidationError):
+            helpers.call_action(
+                action,
+                context={"user": user["id"]},
+                id=user["id"],
+                activity_types=["new package"],
+                exclude_activity_types=["deleted package"],
+            )

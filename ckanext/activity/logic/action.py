@@ -30,6 +30,29 @@ def _get_user_permission_labels(context: Context):
         return None
 
 
+def _pop_activity_type_filters(
+    data_dict: DataDict,
+) -> tuple[Optional[list[str]], Optional[list[str]]]:
+    """Remove the ``activity_types`` and ``exclude_activity_types`` filters
+    from the data_dict and return them.
+
+    Only one of them can be used in the same request.
+    """
+    activity_types = data_dict.pop("activity_types", None)
+    exclude_activity_types = data_dict.pop("exclude_activity_types", None)
+
+    if activity_types is not None and exclude_activity_types is not None:
+        raise tk.ValidationError(
+            {
+                "activity_types": [
+                    "Cannot be used together with `exclude_activity_types"
+                ]
+            }
+        )
+
+    return activity_types, exclude_activity_types
+
+
 def send_email_notifications(
     context: Context, data_dict: DataDict
 ) -> ActionResult.SendEmailNotifications:
@@ -150,12 +173,20 @@ def user_activity_list(
     :param before: Before timestamp
         (optional, default: ``None``)
     :type before: int, str
+    :param activity_types: A list of activity types to include in the response
+    :type activity_types: list
+    :param exclude_activity_types: A list of activity types to exclude from the
+        response. Cannot be used together with ``activity_types``
+    :type exclude_activity_types: list
 
     :rtype: list of dictionaries
 
     """
     # FIXME: Filter out activities whose subject or object the user is not
     # authorized to read.
+    activity_types, exclude_activity_types = _pop_activity_type_filters(
+        data_dict
+    )
     tk.check_access("user_activity_list", context, data_dict)
 
     user_ref = data_dict.get("id")  # May be user name or id.
@@ -174,6 +205,8 @@ def user_activity_list(
         offset=offset,
         after=after,
         before=before,
+        activity_types=activity_types,
+        exclude_activity_types=exclude_activity_types,
         user_permission_labels=_get_user_permission_labels(context),
     )
 
@@ -226,17 +259,9 @@ def package_activity_list(
     # FIXME: Filter out activities whose subject or object the user is not
     # authorized to read.
     include_hidden_activity = data_dict.get("include_hidden_activity", False)
-    activity_types = data_dict.pop("activity_types", None)
-    exclude_activity_types = data_dict.pop("exclude_activity_types", None)
-
-    if activity_types is not None and exclude_activity_types is not None:
-        raise tk.ValidationError(
-            {
-                "activity_types": [
-                    "Cannot be used together with `exclude_activity_types"
-                ]
-            }
-        )
+    activity_types, exclude_activity_types = _pop_activity_type_filters(
+        data_dict
+    )
 
     tk.check_access("package_activity_list", context, data_dict)
 
@@ -292,6 +317,11 @@ def group_activity_list(
         NB Only sysadmins may set include_hidden_activity to true.
         (default: false)
     :type include_hidden_activity: bool
+    :param activity_types: A list of activity types to include in the response
+    :type activity_types: list
+    :param exclude_activity_types: A list of activity types to exclude from the
+        response. Cannot be used together with ``activity_types``
+    :type exclude_activity_types: list
 
     :rtype: list of dictionaries
 
@@ -300,7 +330,9 @@ def group_activity_list(
     # authorized to read.
     data_dict = dict(data_dict, include_data=False)
     include_hidden_activity = data_dict.get("include_hidden_activity", False)
-    activity_types = data_dict.pop("activity_types", None)
+    activity_types, exclude_activity_types = _pop_activity_type_filters(
+        data_dict
+    )
     tk.check_access("group_activity_list", context, data_dict)
 
     group_id = data_dict.get("id")
@@ -322,6 +354,7 @@ def group_activity_list(
         before=before,
         include_hidden_activity=include_hidden_activity,
         activity_types=activity_types,
+        exclude_activity_types=exclude_activity_types,
         user_permission_labels=_get_user_permission_labels(context),
     )
 
@@ -353,6 +386,11 @@ def organization_activity_list(
         NB Only sysadmins may set include_hidden_activity to true.
         (default: false)
     :type include_hidden_activity: bool
+    :param activity_types: A list of activity types to include in the response
+    :type activity_types: list
+    :param exclude_activity_types: A list of activity types to exclude from the
+        response. Cannot be used together with ``activity_types``
+    :type exclude_activity_types: list
 
     :rtype: list of dictionaries
 
@@ -360,12 +398,14 @@ def organization_activity_list(
     # FIXME: Filter out activities whose subject or object the user is not
     # authorized to read.
     include_hidden_activity = data_dict.get("include_hidden_activity", False)
+    activity_types, exclude_activity_types = _pop_activity_type_filters(
+        data_dict
+    )
     tk.check_access("organization_activity_list", context, data_dict)
 
     org_id = data_dict.get("id")
     offset = data_dict.get("offset", 0)
     limit = data_dict["limit"]  # defaulted, limited & made an int by schema
-    activity_types = data_dict.pop("activity_types", None)
 
     # Convert org_id (could be id or name) into id.
     org_show = tk.get_action("organization_show")
@@ -382,6 +422,7 @@ def organization_activity_list(
         before=before,
         include_hidden_activity=include_hidden_activity,
         activity_types=activity_types,
+        exclude_activity_types=exclude_activity_types,
         user_permission_labels=_get_user_permission_labels(context),
     )
 
@@ -403,12 +444,20 @@ def recently_changed_packages_activity_list(
         ``ckan.activity_list_limit``, upper limit: ``100`` unless set in
         site's configuration ``ckan.activity_list_limit_max``)
     :type limit: int
+    :param activity_types: A list of activity types to include in the response
+    :type activity_types: list
+    :param exclude_activity_types: A list of activity types to exclude from the
+        response. Cannot be used together with ``activity_types``
+    :type exclude_activity_types: list
 
     :rtype: list of dictionaries
 
     """
     # FIXME: Filter out activities whose subject or object the user is not
     # authorized to read.
+    activity_types, exclude_activity_types = _pop_activity_type_filters(
+        data_dict
+    )
 
     tk.check_access(
         "recently_changed_packages_activity_list", context, data_dict
@@ -420,6 +469,8 @@ def recently_changed_packages_activity_list(
     activity_objects = model_activity.recently_changed_packages_activity_list(
         limit=limit,
         offset=offset,
+        activity_types=activity_types,
+        exclude_activity_types=exclude_activity_types,
         user_permission_labels=_get_user_permission_labels(context),
     )
 
@@ -449,10 +500,18 @@ def dashboard_activity_list(
         ``ckan.activity_list_limit``, upper limit: ``100`` unless set in
         site's configuration ``ckan.activity_list_limit_max``)
     :type limit: int
+    :param activity_types: A list of activity types to include in the response
+    :type activity_types: list
+    :param exclude_activity_types: A list of activity types to exclude from the
+        response. Cannot be used together with ``activity_types``
+    :type exclude_activity_types: list
 
     :rtype: list of activity dictionaries
 
     """
+    activity_types, exclude_activity_types = _pop_activity_type_filters(
+        data_dict
+    )
     tk.check_access("dashboard_activity_list", context, data_dict)
 
     user_obj = model.User.get(context["user"])
@@ -470,6 +529,8 @@ def dashboard_activity_list(
         offset=offset,
         before=before,
         after=after,
+        activity_types=activity_types,
+        exclude_activity_types=exclude_activity_types,
         user_permission_labels=_get_user_permission_labels(context),
     )
 
