@@ -202,9 +202,7 @@ def package_dictize(
                                              lambda x: x["name"])
     result_dict['num_tags'] = len(result_dict.get('tags', []))
 
-    # Add display_names to tags. At first a tag's display_name is just the
-    # same as its name, but the display_name might get changed later (e.g.
-    # translated into another language by the multilingual extension).
+    # Add display_names to tags.
     for tag_dict in result_dict['tags']:
         assert 'display_name' not in tag_dict
         tag_dict['display_name'] = tag_dict['name']
@@ -492,10 +490,7 @@ def tag_list_dictize(
         else:
             dictized = d.table_dictize(tag, context)
 
-        # Add display_names to tag dicts. At first a tag's display_name is just
-        # the same as its name, but the display_name might get changed later
-        # (e.g.  translated into another language by the multilingual
-        # extension).
+        # Add display_names to tag dicts.
         assert 'display_name' not in dictized
         dictized['display_name'] = dictized['name']
 
@@ -531,9 +526,7 @@ def tag_dictize(tag: model.Tag, context: Context,
         package_dicts = [json.loads(result['data_dict'])
                          for result in query.run(q)['results']]
 
-    # Add display_names to tags. At first a tag's display_name is just the
-    # same as its name, but the display_name might get changed later (e.g.
-    # translated into another language by the multilingual extension).
+    # Add display_names to tags.
     assert 'display_name' not in tag_dict
     tag_dict['display_name'] = tag_dict['name']
 

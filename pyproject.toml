@@ -124,9 +124,6 @@ reportUnsupportedDunderAll = true
 reportUnusedCoroutine = true
 reportUnnecessaryTypeIgnoreComment = true
 reportMatchNotExhaustive = true
-reportAny = false
-reportExplicitAny = false
-reportUnannotatedClassAttribute = false
 
 [tool.mypy]
 files = "ckan"
@@ -196,7 +193,6 @@ extend-exclude = [
   "ckanext/datastore/logic/action.py",
   "ckanext/datastore/tests/test_create.py",
   "ckanext/example_idatasetform/plugin.py",
-  "ckanext/multilingual/plugin.py",
   "ckanext/stats/stats.py",
   "doc/conf.py",
 ]

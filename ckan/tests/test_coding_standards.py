@@ -267,7 +267,6 @@ class TestActionAuth(object):
 
     ACTION_NO_AUTH_BLACKLIST = [
         "task_status: task_status_update_many",
-        "term_translation: term_translation_update_many",
     ]
 
     AUTH_NO_ACTION_BLACKLIST = [
@@ -382,7 +381,6 @@ class TestBadExceptions(object):
         "ckan/logic/auth/resource_view.py",
         "ckan/logic/auth/package.py",
         "ckan/logic/action/resource.py",
-        "ckan/logic/action/term_translation.py",
         "ckan/logic/action/resource_view.py",
         "ckan/logic/action/group.py",
         "ckan/logic/action/package.py",

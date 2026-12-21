@@ -958,9 +958,10 @@ class TestDatastoreSearchLegacyTests(object):
         headers = {"Authorization": self.normal_user_token}
         res = app.post(
             "/api/action/datastore_search", json=data, headers=headers,
+            status=404,
         )
         res_dict = json.loads(res.data)
-        assert res_dict["success"] is True
+        assert res_dict["success"] is False
 
     @pytest.mark.ckan_config("ckan.plugins", "datastore")
     @pytest.mark.usefixtures("clean_datastore", "with_plugins")
@@ -1587,6 +1588,86 @@ class TestDatastoreSQLFunctional(object):
         )
         with pytest.raises(p.toolkit.NotAuthorized):
             helpers.call_action("datastore_search_sql", sql=sql)
+
+    @pytest.mark.ckan_config("ckan.plugins", "datastore")
+    @pytest.mark.usefixtures("clean_datastore", "with_plugins")
+    def test_allowed_cast(self):
+        resource = factories.Resource()
+        data = {
+            "resource_id": resource["id"],
+            "force": True,
+            "records": [{"author": "bob"}, {"author": "jane"}],
+        }
+        helpers.call_action("datastore_create", **data)
+
+        sql = 'SELECT count(*) from "{}"'.format(
+            resource["id"]
+        )
+        helpers.call_action("datastore_search_sql", sql=sql)
+
+        sql = 'SELECT author::text from "{}"'.format(
+            resource["id"]
+        )
+        helpers.call_action("datastore_search_sql", sql=sql)
+
+
+    @pytest.mark.ckan_config("ckan.plugins", "datastore")
+    @pytest.mark.usefixtures("clean_datastore", "with_plugins")
+    def test_nested_disallowed_cast(self):
+        resource = factories.Resource()
+        data = {
+            "resource_id": resource["id"],
+            "force": True,
+            "records": [{"author": "bob"}, {"author": "jane"}],
+        }
+        helpers.call_action("datastore_create", **data)
+
+        sql = 'SELECT count(*) from "{}"'.format(
+            resource["id"]
+        )
+        helpers.call_action("datastore_search_sql", sql=sql)
+
+        # nested, outer also disallowed
+        sql = '''SELECT 'postgres'::regclass::oid from "{}"'''.format(
+            resource["id"]
+        )
+        with pytest.raises(logic.ValidationError):
+            helpers.call_action("datastore_search_sql", sql=sql)
+        # nested, outer allowed
+        sql = '''SELECT 'postgres'::regclass::text from "{}"'''.format(
+            resource["id"]
+        )
+        with pytest.raises(logic.ValidationError):
+            helpers.call_action("datastore_search_sql", sql=sql)
+
+
+    @pytest.mark.ckan_config("ckan.plugins", "datastore")
+    @pytest.mark.usefixtures("clean_datastore", "with_plugins")
+    @pytest.mark.parametrize("valfunc", [
+        "current_role",
+        "current_user",
+        "user",
+        "session_user",
+        "current_catalog",
+        "current_schema",
+    ])
+    def test_disallowed_value_function(self, valfunc):
+        sql = f"select {valfunc}"
+        with pytest.raises(logic.ValidationError):
+            helpers.call_action("datastore_search_sql", sql=sql)
+
+
+    @pytest.mark.ckan_config("ckan.plugins", "datastore")
+    @pytest.mark.usefixtures("clean_datastore", "with_plugins")
+    @pytest.mark.parametrize("valfunc", [
+        "CURRENT_TIMESTAMP",
+        "CURRENT_TIME",
+        "LOCALTIMESTAMP",
+    ])
+    def test_allowed_value_function(self, valfunc):
+        sql = f"select {valfunc}"
+        helpers.call_action("datastore_search_sql", sql=sql)
+
 
     @pytest.mark.ckan_config("ckan.plugins", "datastore")
     @pytest.mark.usefixtures("clean_datastore", "with_plugins")
@@ -2326,6 +2407,7 @@ def test_search_caches_record_count():
 
 
 @pytest.mark.ckan_config("ckan.plugins", "datastore")
+@pytest.mark.ckan_config("ckan.datastore.public_table_search", ["_table_metadata"])
 @pytest.mark.usefixtures("with_plugins", "with_request_context")
 def test_search_table_metadata():
     resource = factories.Resource(url_type="datastore")

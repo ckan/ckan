@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import codecs
 import os
+import secrets
 import smtplib
 import socket
 import ssl
@@ -328,7 +329,7 @@ def send_invite(
 
 
 def create_reset_key(user: model.User):
-    user.reset_key = make_key()
+    user.reset_key = f'{int(time())}:{make_key()}'
     model.repo.commit_and_remove()
 
 
@@ -336,12 +337,16 @@ def make_key():
     return codecs.encode(os.urandom(16), 'hex').decode()
 
 
-def verify_reset_link(user: model.User, key: Optional[str]) -> bool:
-    if not key:
+def verify_reset_link(user: model.User, key: Any) -> bool:
+    if not isinstance(key, str) or not key.strip() or not user.reset_key:
         return False
-    if not user.reset_key or len(user.reset_key) < 5:
+    if not secrets.compare_digest(key.strip(), user.reset_key):
         return False
-    return key.strip() == user.reset_key
+    timestamp = user.reset_key.partition(':')[0]
+    if not timestamp.isdigit():
+        return False
+    lifetime = config.get('ckan.user.reset_key_lifetime')
+    return time() - int(timestamp) < lifetime
 
 
 def _parse_smtp_server(smtp_server: str) -> tuple[str | None, int]:

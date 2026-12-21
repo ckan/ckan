@@ -1115,6 +1115,41 @@ class TestResourceDownload(object):
         assert response.headers["Content-Type"] == "text/csv; charset=utf-8"
         assert response.headers["Content-Length"] == str(len(content))
 
+    @pytest.mark.parametrize("filename, mimetype", [
+        ("page.html", None),
+        ("image.svg", None),
+        ("page.xhtml", None),
+        ("data.txt", "text/html"),
+    ])
+    def test_resource_download_is_sandboxed(
+            self, create_with_upload, app, filename, mimetype):
+        extras = {"mimetype": mimetype} if mimetype else {}
+        resource = create_with_upload(
+            '<svg xmlns="http://www.w3.org/2000/svg">'
+            '<script>alert(document.domain)</script></svg>',
+            filename,
+            package_id=factories.Dataset()["id"],
+            **extras
+        )
+
+        for name in (filename, None):
+            response = app.get(url_for(
+                "dataset_resource.download",
+                id=resource["package_id"],
+                resource_id=resource["id"],
+                filename=name,
+            ))
+
+            sandbox = [
+                directive.split()
+                for directive in response.headers.get(
+                    "Content-Security-Policy", "").split(";")
+                if directive.split()[:1] == ["sandbox"]
+            ]
+            assert sandbox
+            assert "allow-same-origin" not in sandbox[0]
+            assert response.headers["X-Content-Type-Options"] == "nosniff"
+
 
 @pytest.mark.ckan_config("ckan.plugins", "image_view")
 @pytest.mark.usefixtures("with_plugins")

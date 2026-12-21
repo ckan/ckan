@@ -9,6 +9,43 @@ Changelog
 
 .. towncrier release notes start
 
+v.2.12.2 2026-12-16
+===================
+
+Migration notes
+---------------
+
+- The minimum Python version for this version is **Python 3.11**. It has been tested up
+  to Python 3.15
+
+Security fixes
+--------------
+
+- `GHSA-4wqx-fh63-wx7x (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-4wqx-fh63-wx7x>`_: Datastore resource id enumeration
+- `GHSA-7m3v-8r5r-v852 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-7m3v-8r5r-v852>`_: Password reset keys expiration
+- `GHSA-7p6v-5cmr-h4rr (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-7p6v-5cmr-h4rr>`_: Authorization bypass in CKAN `datastore_search_sql` via type-cast reference hiding
+- `GHSA-mq48-4fp8-3j4r (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-mq48-4fp8-3j4r>`_: XSS via uploaded resources
+
+
+Bugfixes
+--------
+
+- Datastore: creating tables with field names that conflict with system column
+  names now returns the correct validation error (`#9262
+  <https://github.com/ckan/ckan/pull/9262>`_)
+- Fallback to None to prevent KeyError in default_extras_schema when validating
+  extras without an explicit id (`#9523
+  <https://github.com/ckan/ckan/pull/9523>`_)
+- Keep the paragraph breaks in the invite and reset-password emails. (`#9546
+  <https://github.com/ckan/ckan/pull/9546>`_)
+- Fix the tracking middleware error log, which raised a logging error instead
+  of showing the exception. (`#9640 <https://github.com/ckan/ckan/pull/9640>`_)
+- Preserve Unicode characters in the DataTables view. (`#9652
+  <https://github.com/ckan/ckan/pull/9652>`_)
+- Column filter inputs in the DataTables view now have accessible names.
+  (`#9659 <https://github.com/ckan/ckan/pull/9659>`_)
+
+
 v.2.12.1 2026-10-28
 ===================
 
@@ -23,12 +60,12 @@ Migration notes
 Bugfixes
 --------
 
-- `GHSA-wg5m-39wv-h9q4 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-wg5m-39wv-h9q4>_`: Stored XSS vector via field name in DataTables view
-- `GHSA-gc3w-w5vv-w2vc (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-gc3w-w5vv-w2vc>_`: member_list discloses IDs of private datasets to unauthenticated user
-- `GHSA-xj2r-hpg6-375c (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-xj2r-hpg6-375c>_`: Exposure of private dataset identifiers via Solr parameters
-- `GHSA-hr6p-cwrr-4gg2 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-hr6p-cwrr-4gg2>_`: resource_view_update permission check bypass
-- `GHSA-3h7g-fpc6-9vc9 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-3h7g-fpc6-9vc9>_`: Forgeable user/login
-- `GHSA-34rr-qrr4-397f (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-34rr-qrr4-397f>_`: Unauthenticated SQL injection in `datastore_search`
+- `GHSA-wg5m-39wv-h9q4 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-wg5m-39wv-h9q4>`_: Stored XSS vector via field name in DataTables view
+- `GHSA-gc3w-w5vv-w2vc (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-gc3w-w5vv-w2vc>`_: member_list discloses IDs of private datasets to unauthenticated user
+- `GHSA-xj2r-hpg6-375c (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-xj2r-hpg6-375c>`_: Exposure of private dataset identifiers via Solr parameters
+- `GHSA-hr6p-cwrr-4gg2 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-hr6p-cwrr-4gg2>`_: resource_view_update permission check bypass
+- `GHSA-3h7g-fpc6-9vc9 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-3h7g-fpc6-9vc9>`_: Forgeable user/login
+- `GHSA-34rr-qrr4-397f (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-34rr-qrr4-397f>`_: Unauthenticated SQL injection in `datastore_search`
 - `CVE-2026-115579  <https://github.com/ckan/ckan/security/advisories/GHSA-5f35-225m-5mg7>`_: Unauthenticated reflected XSS via `webpage_view`
 - Resource view activities have the same permission labels as the corresponding dataset. (`#9611
   <https://github.com/ckan/ckan/pull/9611>`_)
@@ -606,19 +643,49 @@ Removals and deprecations
   release:
 
   * ``lang_native_name`` - use ``ckan.lib.i18n.get_locales_dict()`` instead
-  * ``group_name_to_title`` - use ``model.Group.by_name(name).display_name``
-  instead
+  * ``group_name_to_title`` - use ``model.Group.by_name(name).display_name`` instead
   * ``organization_link`` - no replacement is planned
-  * ``convert_to_dict`` - use
-  ``ckan.lib.dictization.model_dictize.package_dictize`` instead
+  * ``convert_to_dict`` - use ``ckan.lib.dictization.model_dictize.package_dictize`` instead
   * ``debug_inspect`` - use ``pprint.pformat`` directly instead
   * ``user_in_org_or_group`` - no replacement is planned
-  * ``view_resource_url`` (including the ``resourceproxy`` override) - no
-  replacement is planned
+  * ``view_resource_url`` (including the ``resourceproxy`` override) - no replacement is planned
   * ``sanitize_id`` - no replacement is planned
-  * ``make_login_url`` - construct the redirect URL manually instead (`#9451
-  <https://github.com/ckan/ckan/pull/9451>`_)
+  * ``make_login_url`` - construct the redirect URL manually instead (`#9451 <https://github.com/ckan/ckan/pull/9451>`_)
 
+v.2.11.8 2026-12-16
+===================
+
+Migration notes
+---------------
+
+- The minimum Python version for this version is **Python 3.11**. It has been tested up
+  to Python 3.14
+
+
+Security fixes
+--------------
+
+- `GHSA-4wqx-fh63-wx7x (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-4wqx-fh63-wx7x>`_: Datastore resource id enumeration
+- `GHSA-7m3v-8r5r-v852 (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-7m3v-8r5r-v852>`_: Password reset keys expiration
+- `GHSA-7p6v-5cmr-h4rr (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-7p6v-5cmr-h4rr>`_: Authorization bypass in CKAN `datastore_search_sql` via type-cast reference hiding
+- `GHSA-mq48-4fp8-3j4r (CVE pending) <https://github.com/ckan/ckan/security/advisories/GHSA-mq48-4fp8-3j4r>`_: XSS via uploaded resources
+
+Bugfixes
+--------
+
+- Fallback to None to prevent KeyError in default_extras_schema when validating
+  extras without an explicit id (`#9523
+  <https://github.com/ckan/ckan/pull/9523>`_)
+- Keep the paragraph breaks in the invite and reset-password emails. (`#9546
+  <https://github.com/ckan/ckan/pull/9546>`_)
+- Don't crash when input data contains non-schema list of dicts fields (`#9635
+  <https://github.com/ckan/ckan/pull/9635>`_)
+- Fix the tracking middleware error log, which raised a logging error instead
+  of showing the exception. (`#9640 <https://github.com/ckan/ckan/pull/9640>`_)
+- Preserve Unicode characters in the DataTables view. (`#9652
+  <https://github.com/ckan/ckan/pull/9652>`_)
+- Column filter inputs in the DataTables view now have accessible names.
+  (`#9659 <https://github.com/ckan/ckan/pull/9659>`_)
 
 v.2.11.7 2026-10-28
 ===================

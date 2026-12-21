@@ -198,8 +198,9 @@ class TestWorker(RQTestBase):
 
         # Prevent worker from forking so that we can capture log
         # messages from within the job
-        def execute_job(*args, **kwargs):
-            return worker.perform_job(*args, **kwargs)
+        def execute_job(job, queue):
+            execution = worker.prepare_execution(job)
+            return worker.perform_job(job, queue, execution)
 
         worker.execute_job = execute_job
         with recorded_logs(u"ckan.lib.jobs") as logs:

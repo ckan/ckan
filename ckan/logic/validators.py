@@ -1196,7 +1196,7 @@ def extras_valid_json(extras: Any, context: Context) -> Any:
     for extra, value in extras.items():
         try:
             json.dumps(value)
-        except ValueError:
+        except (TypeError, ValueError):
             raise Invalid(_(u'Could not parse extra \'{name}\' as valid JSON').
                           format(name=extra))
     return extras

@@ -10,7 +10,7 @@ from hashlib import sha1, md5
 
 import passlib.utils
 import sqlalchemy as sa
-from passlib.hash import pbkdf2_sha512
+from passlib.handlers.pbkdf2 import pbkdf2_sha512
 from sqlalchemy.sql.expression import or_, and_
 from sqlalchemy.orm import synonym, Mapped
 from sqlalchemy import types, Column, Table, func, Index
@@ -203,6 +203,10 @@ class User(core.StatefulObjectMixin,
     def _get_password(self) -> str:
         return self._password
 
+    def _change_password(self, password: str):
+        self._set_password(password)
+        self.reset_key = ''
+
     def _verify_and_upgrade_from_sha1(self, password: str) -> bool:
         _string = password + self.password[:40]
         hashed_pass = sha1(_string.encode())
@@ -249,7 +253,7 @@ class User(core.StatefulObjectMixin,
             else:
                 return bool(pbkdf2_sha512.verify(password, self.password))
 
-    password = property(_get_password, _set_password)
+    password = property(_get_password, _change_password)
 
     @classmethod
     def check_name_valid(cls, name: str) -> bool:
