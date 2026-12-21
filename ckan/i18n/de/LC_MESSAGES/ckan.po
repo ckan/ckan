@@ -3240,7 +3240,7 @@ msgstr "Code"
 #: ckan/templates/package/snippets/resources.html:45
 #, python-brace-format
 msgid "Navigate to resource: {name}"
-msgstr "Ressource \"{name_or_id}\" anzeigen"
+msgstr "Ressource \"{name}\" anzeigen"
 
 #: ckan/templates/package/snippets/resources.html:58
 msgid "Add new resource"
