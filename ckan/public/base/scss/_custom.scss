@@ -78,3 +78,22 @@ a.open-data {
     color: $emptyTextColor;
     font-style: italic;
 }
+
+:focus-visible,
+.btn:focus-visible,
+.form-control:focus-visible,
+.form-select:focus-visible,
+.form-check-input:focus-visible {
+    outline: 3px solid $black;
+    outline-offset: 2px;
+}
+
+html[data-theme="dark"] {
+    :focus-visible,
+    .btn:focus-visible,
+    .form-control:focus-visible,
+    .form-select:focus-visible,
+    .form-check-input:focus-visible {
+        outline-color: $white;
+    }
+}

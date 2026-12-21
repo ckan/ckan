@@ -11941,6 +11941,23 @@ a.open-data span.suffix {
   font-style: italic;
 }
 
+:focus-visible,
+.btn:focus-visible,
+.form-control:focus-visible,
+.form-select:focus-visible,
+.form-check-input:focus-visible {
+  outline: 3px solid #000;
+  outline-offset: 2px;
+}
+
+html[data-theme=dark] :focus-visible,
+html[data-theme=dark] .btn:focus-visible,
+html[data-theme=dark] .form-control:focus-visible,
+html[data-theme=dark] .form-select:focus-visible,
+html[data-theme=dark] .form-check-input:focus-visible {
+  outline-color: #fff;
+}
+
 .tag {
   display: inline-block;
   margin-bottom: 4px;
