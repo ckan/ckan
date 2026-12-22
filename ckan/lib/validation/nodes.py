@@ -174,17 +174,22 @@ class FieldContext:
         self,
         message: str,
         path: str | Sequence[PathSegment] | None = None,
+        *,
+        relative: bool = False,
     ) -> None:
         """Add an error message to the field context.
 
         If ``path`` is provided, the error will be recorded at that path in
-        ``all_errors``. Otherwise, it will be added to the current field's
-        ``errors`` list.
+        ``all_errors`` (relative to ``self.path`` when ``relative=True``).
+        Otherwise, it will be added to the current field's ``errors`` list.
         """
         if path is None:
             self.errors.append(message)
         else:
-            _record_error_at(self.all_errors, _parse_path(path), message)
+            target = _parse_path(path)
+            if relative:
+                target = self.path + target
+            _record_error_at(self.all_errors, target, message)
 
     def get_sibling(self, field_name: str, default: Any = missing) -> Any:
         """Read sibling field from ``parent`` dictionary.

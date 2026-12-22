@@ -728,6 +728,65 @@ class TestTreeAwareValidators:
             "resources": [{"name": ["Resource name duplicates package name"]}]
         }
 
+    def test_tree_validator_add_error_relative_path_on_nested_wrappers(self):
+        """Test that add_error(..., relative=True) resolves paths relative to the current node."""
+
+        @tree_validator
+        def check_period(field: FieldContext) -> Any:
+            if field.value.get("end", 0) < field.value.get("start", 0):
+                field.add_error("Must be >= start", path="end", relative=True)
+            return field.value
+
+        @tree_validator
+        def check_unique_urls(field: FieldContext) -> Any:
+            seen: set[str] = set()
+            for idx, item in enumerate(field.value):
+                url = item.get("url")
+                if url in seen:
+                    field.add_error("Duplicate URL", path=(idx, "url"), relative=True)
+                elif url:
+                    seen.add(url)
+            return field.value
+
+        schema = ValidationSchema(
+            ObjectNode(
+                fields={
+                    "period": ObjectNode(
+                        fields={"start": FieldNode(), "end": FieldNode()},
+                        after_validators=[check_period],
+                    ),
+                    "resources": ListNode(
+                        item=ObjectNode(
+                            fields={
+                                "url": FieldNode(),
+                                "start": FieldNode(),
+                                "end": FieldNode(),
+                            },
+                            after_validators=[check_period],
+                        ),
+                        after_validators=[check_unique_urls],
+                    ),
+                }
+            )
+        )
+
+        _, errors = schema.validate(
+            {
+                "period": {"start": 10, "end": 5},
+                "resources": [
+                    {"url": "https://a.org", "start": 1, "end": 2},
+                    {"url": "https://a.org", "start": 5, "end": 3},
+                ],
+            }
+        )
+        assert errors == {
+            "period": {"end": ["Must be >= start"]},
+            "resources": [
+                {},
+                {"end": ["Must be >= start"], "url": ["Duplicate URL"]},
+            ],
+        }
+
     def test_tree_validator_on_missing_respected_in_navl_schema(self):
         """Test that on_missing=False skips missing fields even inside a navl-adapted schema."""
         called: list[str] = []

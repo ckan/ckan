@@ -357,6 +357,19 @@ Examples of ``FieldContext`` helpers:
            field.add_error(tk._("Resource name cannot duplicate dataset name"))
        return field.value
 
+When recording child errors from an :py:class:`~ckan.lib.validation.ObjectNode`
+or :py:class:`~ckan.lib.validation.ListNode` ``after`` validator, pass
+``relative=True`` so ``path`` is resolved relative to ``field.path`` regardless
+of nesting depth:
+
+.. code-block:: python
+
+   @tree_validator
+   def check_period(field: FieldContext):
+       if field.value["end"] < field.value["start"]:
+           field.add_error(tk._("Must be >= start"), path="end", relative=True)
+       return field.value
+
 Handling missing values with ``on_missing``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
