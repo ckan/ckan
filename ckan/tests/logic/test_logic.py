@@ -9,6 +9,29 @@ from ckan.types import Context
 import ckan.tests.factories as factories
 
 
+@pytest.mark.parametrize("row", [2, "2"])
+def test_validation_error_summary_with_nested_errors(row):
+    error = logic.ValidationError({
+        "records": {row: ["first error", "second error"]},
+        "other_field": ["other error"],
+        "message": "message",
+    })
+
+    assert error.error_summary == {
+        "Records": "first error",
+        "Other field": "other error",
+        "Message": "message",
+    }
+
+
+def test_validation_error_explicit_summary_with_nested_errors():
+    error = logic.ValidationError(
+        {"records": {1: ["error"]}}, error_summary={"Custom": "summary"}
+    )
+
+    assert error.error_summary == {"Custom": "summary"}
+
+
 def test_model_name_to_class():
     assert logic.model_name_to_class(model, "package") == model.Package
     with pytest.raises(logic.ValidationError):

@@ -154,6 +154,7 @@ def datastore_upsert_schema() -> Schema:
         'method': [ignore_missing, unicode_safe, one_of(
             ['upsert', 'insert', 'update'])],
         'include_records': [default(False), boolean_validator],
+        'collect_errors': [default(False), boolean_validator],
         'calculate_record_count': [
             default('background'), one_of_or_boolean(['background'])],
         'dry_run': [ignore_missing, boolean_validator],
