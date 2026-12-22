@@ -547,34 +547,6 @@ def test_purged_dataset_leaves_no_trace_in_the_model():
     ) == sorted([("user", group["name"]), ("user", org["name"])])
 
 
-def test_purged_dataset_removed_from_relationships():
-    child = factories.Dataset()
-    parent = factories.Dataset()
-    grandparent = factories.Dataset()
-
-    helpers.call_action(
-        "package_relationship_create",
-        subject=child["id"],
-        type="child_of",
-        object=parent["id"],
-    )
-
-    helpers.call_action(
-        "package_relationship_create",
-        subject=parent["id"],
-        type="child_of",
-        object=grandparent["id"],
-    )
-
-    assert len(model.Session.query(model.PackageRelationship).all()) == 2
-
-    helpers.call_action(
-        "dataset_purge", context={"ignore_auth": True}, id=parent["name"]
-    )
-
-    assert model.Session.query(model.PackageRelationship).all() == []
-
-
 @pytest.mark.ckan_config("ckan.auth.allow_dataset_collaborators", True)
 def test_purged_dataset_with_collaborators():
     dataset = factories.Dataset()
@@ -816,8 +788,6 @@ def test_package_show_with_full_dataset():
         },
         "owner_org": "<SOME-UUID>",
         "private": dataset1["private"],
-        "relationships_as_object": dataset1["relationships_as_object"],
-        "relationships_as_subject": dataset1["relationships_as_subject"],
         "resources": [
             {
                 "cache_last_updated": None,

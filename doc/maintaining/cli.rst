@@ -154,9 +154,7 @@ Example 1:
  'resources': [],
  'tags': [],
  'extras': [],
- 'groups': [],
- 'relationships_as_subject': [],
- 'relationships_as_object': []}
+ 'groups': []}
 
 
 Example 2:

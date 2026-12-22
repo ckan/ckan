@@ -272,28 +272,6 @@ def package_membership_list_save(
     return changed
 
 
-def relationship_list_save(
-        relationship_dicts: Optional[list[dict[str, Any]]],
-        package: 'model.Package', attr: str, context: Context) -> None:
-
-    if relationship_dicts is None:
-        return
-
-    relationship_list = getattr(package, attr)
-    old_list = relationship_list[:]
-
-    relationships = []
-    for relationship_dict in relationship_dicts or []:
-        obj, _change = d.table_dict_save(
-            relationship_dict, model.PackageRelationship, context)
-        relationships.append(obj)
-
-    relationship_list[:] = relationships
-
-    for relationship in set(old_list) - set(relationship_list):
-        relationship.state = 'deleted'
-        relationship_list.append(relationship)
-
 def package_dict_save(
         pkg_dict: dict[str, Any], context: Context,
         include_plugin_data: bool = False,
@@ -331,15 +309,6 @@ def package_dict_save(
     tag_change = package_tag_list_save(pkg_dict.get("tags"), pkg, context)
     group_change = package_membership_list_save(
         pkg_dict.get("groups"), pkg, context)
-
-    # relationships are not considered 'part' of the package, so only
-    # process this if the key is provided
-    if 'relationships_as_subject' in pkg_dict:
-        subjects = pkg_dict.get('relationships_as_subject')
-        relationship_list_save(subjects, pkg, 'relationships_as_subject', context)
-    if 'relationships_as_object' in pkg_dict:
-        objects = pkg_dict.get('relationships_as_object')
-        relationship_list_save(objects, pkg, 'relationships_as_object', context)
 
     return (
         pkg,

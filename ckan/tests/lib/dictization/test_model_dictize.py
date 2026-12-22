@@ -409,8 +409,6 @@ class TestPackageDictize:
             "organization": dataset["organization"],
             "owner_org": dataset["owner_org"],
             "private": dataset["private"],
-            "relationships_as_object": dataset["relationships_as_object"],
-            "relationships_as_subject": dataset["relationships_as_subject"],
             "resources": dataset["resources"],
             "state": dataset["state"],
             "tags": dataset["tags"],
@@ -723,8 +721,6 @@ class TestPackageSchema(object):
             "title": u"A Novel By Tolstoy",
             "url": u"http://datahub.io",
             "version": u"0.7a",
-            "relationships_as_subject": [],
-            "relationships_as_object": [],
         }
 
         context = {"model": model, "session": model.Session}

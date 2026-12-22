@@ -8,7 +8,6 @@ from copy import deepcopy
 from typing import Any, cast
 
 from sqlalchemy import and_ as _and_
-from sqlalchemy import or_ as _or_
 from sqlalchemy.sql import select as _select
 
 from ckan import authz, logic, model, plugins
@@ -109,12 +108,6 @@ def package_create(context: Context, data_dict: DataDict) -> ActionResult.Packag
                 }
             }
     :type plugin_data: dict
-    :param relationships_as_object: see :py:func:`package_relationship_create`
-        for the format of relationship dictionaries (optional)
-    :type relationships_as_object: list of relationship dictionaries
-    :param relationships_as_subject: see :py:func:`package_relationship_create`
-        for the format of relationship dictionaries (optional)
-    :type relationships_as_subject: list of relationship dictionaries
     :param groups: the groups to which the package belongs (optional), each
         group dictionary should have one or more of the following keys which
         identify an existing group:
@@ -222,63 +215,6 @@ def package_create(context: Context, data_dict: DataDict) -> ActionResult.Packag
         return pkg.id
 
     return pkg_custom
-
-
-def package_relationship_create(
-    context: Context, data_dict: DataDict
-) -> ActionResult.PackageRelationshipCreate:
-    """Create a relationship between two packages.
-
-    You must be authorized to edit both the subject and the object packages.
-
-    :param subject: the id or name of the package that is the subject of the
-        relationship
-    :type subject: string
-    :param object: the id or name of the package that is the object of the
-        relationship
-    :param type: the type of the relationship, one of ``'depends_on'``,
-        ``'dependency_of'``, ``'derives_from'``, ``'has_derivation'``,
-        ``'links_to'``, ``'linked_from'``, ``'child_of'`` or ``'parent_of'``
-    :type type: string
-    :param comment: a comment about the relationship (optional)
-    :type comment: string
-
-    :returns: the newly created package relationship
-    :rtype: dictionary
-
-    """
-    schema = context.get("schema") or schema_.default_create_relationship_schema()
-    api = context.get("api_version")
-    ref_package_by = "id" if api == 2 else "name"
-
-    id, id2, rel_type = _get_or_bust(data_dict, ["subject", "object", "type"])
-    comment = data_dict.get("comment", "")
-
-    pkg1 = model.Package.get(id)
-    pkg2 = model.Package.get(id2)
-    if not pkg1:
-        raise NotFound("Subject package %r was not found." % id)
-    if not pkg2:
-        raise NotFound("Object package %r was not found." % id2)
-
-    _data, errors = _validate(data_dict, schema, context)
-    if errors:
-        model.Session.rollback()
-        raise ValidationError(errors)
-
-    _check_access("package_relationship_create", context, data_dict)
-
-    # Create a Package Relationship.
-    existing_rels = pkg1.get_relationships_with(pkg2, rel_type)
-    if existing_rels:
-        return _update_package_relationship(existing_rels[0], comment, context)
-    rel = pkg1.add_relationship(rel_type, pkg2, comment=comment)
-    if not context.get("defer_commit"):
-        model.repo.commit_and_remove()
-    context["relationship"] = rel
-
-    relationship_dicts = rel.as_dict(ref_package_by=ref_package_by)
-    return relationship_dicts
 
 
 def package_collaborator_create(
@@ -587,58 +523,6 @@ def license_list(context: Context, data_dict: DataDict) -> ActionResult.LicenseL
     licenses = license_register.values()
     licenses = [lic.license_dictize() for lic in licenses]
     return licenses
-
-
-@side_effect_free
-def package_relationships_list(
-    context: Context, data_dict: DataDict
-) -> ActionResult.PackageRelationshipsList:
-    """Return a package's relationships.
-
-    :param id: the id or name of the first package
-    :type id: string
-    :param id2: the id or name of the second package
-    :type id2: string
-    :param rel: relationship as string see
-        :py:func:`~ckan.logic.action.package.package_relationship_create` for
-        the relationship types (optional)
-
-    :rtype: list of dictionaries
-
-    """
-    ##TODO needs to work with dictization layer
-    api = context.get("api_version")
-
-    id = _get_or_bust(data_dict, "id")
-    id2 = data_dict.get("id2")
-    rel = data_dict.get("rel")
-    ref_package_by = "id" if api == 2 else "name"
-    pkg1 = model.Package.get(id)
-    pkg2 = None
-    if not pkg1:
-        raise NotFound("First package named in request was not found.")
-    if id2:
-        pkg2 = model.Package.get(id2)
-        if not pkg2:
-            raise NotFound("Second package named in address was not found.")
-
-    if rel == "relationships":
-        rel = None
-
-    _check_access("package_relationships_list", context, data_dict)
-
-    # TODO: How to handle this object level authz?
-    # Currently we don't care
-    relationships = pkg1.get_relationships(with_package=pkg2, type=rel)
-
-    if rel and not relationships:
-        raise NotFound('Relationship "%s %s %s" not found.' % (id, rel, id2))
-
-    relationship_dicts = [
-        rel.as_dict(pkg1, ref_package_by=ref_package_by) for rel in relationships
-    ]
-
-    return relationship_dicts
 
 
 @side_effect_free
@@ -1586,76 +1470,6 @@ def package_patch(context: Context, data_dict: DataDict) -> ActionResult.Package
     return _get_action("package_update")(update_context, patched)
 
 
-def _update_package_relationship(
-    relationship: "model.PackageRelationship", comment: str, context: Context
-) -> dict[str, Any]:
-    api = context.get("api_version")
-    ref_package_by = "id" if api == 2 else "name"
-    is_changed = relationship.comment != comment
-    if is_changed:
-        relationship.comment = comment
-        if not context.get("defer_commit"):
-            model.repo.commit_and_remove()
-    rel_dict = relationship.as_dict(
-        package=relationship.subject, ref_package_by=ref_package_by
-    )
-    return rel_dict
-
-
-def package_relationship_update(
-    context: Context, data_dict: DataDict
-) -> ActionResult.PackageRelationshipUpdate:
-    """Update a relationship between two packages.
-
-    The subject, object and type parameters are required to identify the
-    relationship. Only the comment can be updated.
-
-    You must be authorized to edit both the subject and the object packages.
-
-    :param subject: the name or id of the package that is the subject of the
-        relationship
-    :type subject: string
-    :param object: the name or id of the package that is the object of the
-        relationship
-    :type object: string
-    :param type: the type of the relationship, one of ``'depends_on'``,
-        ``'dependency_of'``, ``'derives_from'``, ``'has_derivation'``,
-        ``'links_to'``, ``'linked_from'``, ``'child_of'`` or ``'parent_of'``
-    :type type: string
-    :param comment: a comment about the relationship (optional)
-    :type comment: string
-
-    :returns: the updated relationship
-    :rtype: dictionary
-
-    """
-    schema = context.get("schema") or schema_.default_update_relationship_schema()
-
-    id, id2, rel = _get_or_bust(data_dict, ["subject", "object", "type"])
-
-    pkg1 = model.Package.get(id)
-    pkg2 = model.Package.get(id2)
-    if not pkg1:
-        raise NotFound(_("Subject package %s was not found.") % repr(id))
-    if not pkg2:
-        raise NotFound(_("Object package %s was not found.") % repr(id2))
-
-    _data, errors = _validate(data_dict, schema, context)
-    if errors:
-        model.Session.rollback()
-        raise ValidationError(errors)
-
-    _check_access("package_relationship_update", context, data_dict)
-
-    existing_rels = pkg1.get_relationships_with(pkg2, rel)
-    if not existing_rels:
-        raise NotFound(_("This relationship between the packages was not found."))
-    entity = existing_rels[0]
-    comment = data_dict.get("comment", "")
-    context["relationship"] = entity
-    return _update_package_relationship(entity, comment, context)
-
-
 def package_owner_org_update(
     context: Context, data_dict: DataDict
 ) -> ActionResult.PackageOwnerOrgUpdate:
@@ -1871,62 +1685,10 @@ def dataset_purge(context: Context, data_dict: DataDict) -> ActionResult.Dataset
         model.PackageMember.package_id == pkg.id
     ).delete()
 
-    for r in (
-        model.Session.query(model.PackageRelationship)
-        .filter(
-            _or_(
-                model.PackageRelationship.subject_package_id == pkg.id,
-                model.PackageRelationship.object_package_id == pkg.id,
-            )
-        )
-        .all()
-    ):
-        r.purge()
-
     logic.index_remove_package(pkg.id)
 
     pkg.purge()
     model.repo.commit_and_remove()
-
-
-def package_relationship_delete(
-    context: Context, data_dict: DataDict
-) -> ActionResult.PackageRelationshipDelete:
-    """Delete a package relationship.
-
-    You must be authorised to delete package relationships, and to edit both
-    the subject and the object packages.
-
-    :param subject: the id or name of the package that is the subject of the
-        relationship
-    :type subject: string
-    :param object: the id or name of the package that is the object of the
-        relationship
-    :type object: string
-    :param type: the type of the relationship
-    :type type: string
-
-    """
-    id, id2, rel = _get_or_bust(data_dict, ["subject", "object", "type"])
-
-    pkg1 = model.Package.get(id)
-    pkg2 = model.Package.get(id2)
-    if not pkg1:
-        raise NotFound("Subject package %r was not found." % id)
-    if not pkg2:
-        raise NotFound("Object package %r was not found." % id2)
-
-    existing_rels = pkg1.get_relationships_with(pkg2, rel)
-    if not existing_rels:
-        raise NotFound
-
-    relationship = existing_rels[0]
-
-    context["relationship"] = relationship
-    _check_access("package_relationship_delete", context, data_dict)
-
-    relationship.delete()
-    model.repo.commit()
 
 
 def package_collaborator_delete(
