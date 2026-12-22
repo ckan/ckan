@@ -1,0 +1,1 @@
+`user_activity_list`, `group_activity_list`, `organization_activity_list`, `dashboard_activity_list` and `recently_changed_packages_activity_list` now accept `activity_types` and `exclude_activity_types`, like `package_activity_list`. The filter is applied in the query, before `limit` and `offset`, so an extension that hides some activity types gets full pages.

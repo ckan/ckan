@@ -293,6 +293,8 @@ def user_activity_list(
     offset: int,
     after: Optional[datetime.datetime] = None,
     before: Optional[datetime.datetime] = None,
+    activity_types: Optional[list[str]] = None,
+    exclude_activity_types: Optional[list[str]] = None,
     user_permission_labels: Optional[list[str]] = None,
 ) -> list[Activity]:
     """Return user_id's public activity stream.
@@ -311,6 +313,15 @@ def user_activity_list(
     q = _activities_union_all(q1, q2)
 
     q = _filter_activitites_from_users(q)
+
+    if activity_types:
+        q = _filter_activitites_from_type(
+            q, include=True, types=activity_types
+        )
+    elif exclude_activity_types:
+        q = _filter_activitites_from_type(
+            q, include=False, types=exclude_activity_types
+        )
 
     q = _filter_activities_by_permission_labels(q, user_permission_labels)
 
@@ -518,6 +529,7 @@ def group_activity_list(
     before: Optional[datetime.datetime] = None,
     include_hidden_activity: bool = False,
     activity_types: Optional[list[str]] = None,
+    exclude_activity_types: Optional[list[str]] = None,
     user_permission_labels: Optional[list[str]] = None,
 ) -> list[Activity]:
     """Return the given group's public activity stream.
@@ -538,6 +550,10 @@ def group_activity_list(
     if activity_types:
         q = _filter_activitites_from_type(
             q, include=True, types=activity_types
+        )
+    elif exclude_activity_types:
+        q = _filter_activitites_from_type(
+            q, include=False, types=exclude_activity_types
         )
 
     q = _filter_activities_by_permission_labels(q, user_permission_labels)
@@ -577,6 +593,7 @@ def organization_activity_list(
     before: Optional[datetime.datetime] = None,
     include_hidden_activity: bool = False,
     activity_types: Optional[list[str]] = None,
+    exclude_activity_types: Optional[list[str]] = None,
     user_permission_labels: Optional[list[str]] = None,
 ) -> list[Activity]:
     """Return the given org's public activity stream.
@@ -597,6 +614,10 @@ def organization_activity_list(
     if activity_types:
         q = _filter_activitites_from_type(
             q, include=True, types=activity_types
+        )
+    elif exclude_activity_types:
+        q = _filter_activitites_from_type(
+            q, include=False, types=exclude_activity_types
         )
 
     q = _filter_activities_by_permission_labels(q, user_permission_labels)
@@ -720,6 +741,8 @@ def dashboard_activity_list(
     offset: int,
     before: Optional[datetime.datetime] = None,
     after: Optional[datetime.datetime] = None,
+    activity_types: Optional[list[str]] = None,
+    exclude_activity_types: Optional[list[str]] = None,
     user_permission_labels: Optional[list[str]] = None,
 ) -> list[Activity]:
     """Return the given user's dashboard activity stream.
@@ -734,6 +757,15 @@ def dashboard_activity_list(
     q = _dashboard_activity_query(user_id)
 
     q = _filter_activitites_from_users(q)
+
+    if activity_types:
+        q = _filter_activitites_from_type(
+            q, include=True, types=activity_types
+        )
+    elif exclude_activity_types:
+        q = _filter_activitites_from_type(
+            q, include=False, types=exclude_activity_types
+        )
 
     q = _filter_activities_by_permission_labels(q, user_permission_labels)
 
@@ -779,6 +811,8 @@ def _changed_packages_activity_query() -> QActivity:
 def recently_changed_packages_activity_list(
     limit: int,
     offset: int,
+    activity_types: Optional[list[str]] = None,
+    exclude_activity_types: Optional[list[str]] = None,
     user_permission_labels: Optional[list[str]] = None,
 ) -> list[Activity]:
     """Return the site-wide stream of recently changed package activities.
@@ -790,6 +824,15 @@ def recently_changed_packages_activity_list(
     q = _changed_packages_activity_query()
 
     q = _filter_activitites_from_users(q)
+
+    if activity_types:
+        q = _filter_activitites_from_type(
+            q, include=True, types=activity_types
+        )
+    elif exclude_activity_types:
+        q = _filter_activitites_from_type(
+            q, include=False, types=exclude_activity_types
+        )
 
     q = _filter_activities_by_permission_labels(q, user_permission_labels)
 
