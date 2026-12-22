@@ -1,5 +1,7 @@
 # encoding: utf-8
 
+import pytest
+import sqlalchemy as sa
 
 import ckan.model as model
 import ckan.tests.factories as factories
@@ -58,3 +60,41 @@ class TestResource(object):
         model.repo.commit_and_remove()
 
         assert model.Resource.active().count() == initial
+
+    def test_extras_none_stores_sql_null(self):
+        res_dict = factories.Resource(newfield="first")
+        res = Resource.get(res_dict["id"])
+        res.extras = None
+        model.repo.commit_and_remove()
+
+        is_null = model.Session.execute(
+            sa.text("SELECT extras IS NULL FROM resource WHERE id = :id"),
+            {"id": res_dict["id"]},
+        ).scalar()
+        assert is_null is True
+        assert Resource.get(res_dict["id"]).extras is None
+
+    @pytest.mark.parametrize(
+        "invalid_json", ["[1, 2]", '"text"', "42", "true", "null"]
+    )
+    def test_extras_rejects_non_object(self, invalid_json):
+        res_dict = factories.Resource()
+        with pytest.raises(sa.exc.IntegrityError):
+            model.Session.execute(
+                sa.text(
+                    "UPDATE resource SET extras = CAST(:val AS jsonb)"
+                    " WHERE id = :id"
+                ),
+                {"val": invalid_json, "id": res_dict["id"]},
+            )
+            model.Session.commit()
+        model.Session.rollback()
+
+    def test_extras_in_place_mutation(self):
+        res_dict = factories.Resource(existing="a")
+        res = Resource.get(res_dict["id"])
+        res.extras["added"] = {"nested": [1, True, None]}
+        model.repo.commit_and_remove()
+
+        res = Resource.get(res_dict["id"])
+        assert res.extras == {"existing": "a", "added": {"nested": [1, True, None]}}
