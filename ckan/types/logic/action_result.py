@@ -13,7 +13,6 @@ AnyDict: TypeAlias = "dict[str, Any]"
 #                                     get                                     #
 ###############################################################################
 PackageList = Sequence[str]
-CurrentPackageListWithResources = List[AnyDict]
 MemberList = List[Tuple[Any, ...]]
 PackageCollaboratorList = List[AnyDict]
 PackageCollaboratorListForUser = PackageCollaboratorList

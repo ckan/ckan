@@ -1,0 +1,1 @@
+Removed the `current_package_list_with_resources` action. Use `package_search` instead.
