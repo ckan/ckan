@@ -949,6 +949,16 @@ def package_show_default_and_custom_schemas(
         object(), context, pkg_dictized, default_schema,
         'package_show')
 
+    # The show schema strips the internal package ids from relationship
+    # dictionaries, but the search index needs them to resolve the related
+    # package names. Keep the raw relationship dictionaries in the default
+    # schema data that is passed to the indexer.
+    for key in (
+        'relationships_as_subject',
+        'relationships_as_object',
+    ):
+        with_default_schema[key] = pkg_dictized[key]
+
     package_plugin = lookup_package_plugin(pkg_dictized['type'])
     custom_schema = package_plugin.show_package_schema()
 

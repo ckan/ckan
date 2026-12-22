@@ -70,7 +70,9 @@ def resource_create(
     if not data_dict.get("url"):
         data_dict["url"] = ""
 
-    package_show_context: Union[Context, Any] = dict(context, for_update=True)
+    package_show_context: Union[Context, Any] = dict(
+        context, for_update=True, use_cache=False
+    )
     pkg_dict = _get_action("package_show")(package_show_context, {"id": package_id})
 
     _check_access("resource_create", context, data_dict)
@@ -393,7 +395,9 @@ def resource_update(  # noqa: C901
     pkg_dict = context.get("original_package")
     if not pkg_dict:
         package_id = resource.package.id
-        package_show_context: Union[Context, Any] = dict(context, for_update=True)
+        package_show_context: Union[Context, Any] = dict(
+            context, for_update=True, use_cache=False
+        )
         pkg_dict = _get_action("package_show")(package_show_context, {"id": package_id})
 
     update_context["original_package"] = dict(pkg_dict)
@@ -460,7 +464,7 @@ def resource_patch(context: Context, data_dict: DataDict) -> ActionResult.Resour
         raise NotFound("Resource was not found.")
 
     show_context: Context = _fresh_context(context)
-    show_context.update({"for_update": True})
+    show_context.update({"for_update": True, "use_cache": False})
 
     package_dict = _get_action("package_show")(
         show_context, {"id": resource.package_id}
@@ -500,7 +504,9 @@ def package_resource_reorder(
     if len(set(order)) != len(order):
         raise ValidationError({"order": "Must supply unique resource_ids"})
 
-    package_show_context: Union[Context, Any] = dict(context, for_update=True)
+    package_show_context: Union[Context, Any] = dict(
+        context, for_update=True, use_cache=False
+    )
     package_dict = _get_action("package_show")(package_show_context, {"id": id})
 
     # allow metadata_modified to be updated if data has changed
@@ -562,7 +568,9 @@ def resource_delete(
     for plugin in plugins.PluginImplementations(plugins.IResourceController):
         plugin.before_resource_delete(context, data_dict, pkg_dict.get("resources", []))
 
-    package_show_context: Union[Context, Any] = dict(context, for_update=True)
+    package_show_context: Union[Context, Any] = dict(
+        context, for_update=True, use_cache=False
+    )
     pkg_dict = _get_action("package_show")(package_show_context, {"id": package_id})
 
     update_context = Context(context)

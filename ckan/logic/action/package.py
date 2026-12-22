@@ -274,6 +274,9 @@ def package_relationship_create(
         return _update_package_relationship(existing_rels[0], comment, context)
     rel = pkg1.add_relationship(rel_type, pkg2, comment=comment)
     if not context.get("defer_commit"):
+        model.Session.flush()
+        logic.index_update_package(context, pkg1.id, defer_commit=True)
+        logic.index_update_package(context, pkg2.id)
         model.repo.commit_and_remove()
     context["relationship"] = rel
 
@@ -1595,6 +1598,11 @@ def _update_package_relationship(
     if is_changed:
         relationship.comment = comment
         if not context.get("defer_commit"):
+            model.Session.flush()
+            logic.index_update_package(
+                context, relationship.subject_package_id, defer_commit=True
+            )
+            logic.index_update_package(context, relationship.object_package_id)
             model.repo.commit_and_remove()
     rel_dict = relationship.as_dict(
         package=relationship.subject, ref_package_by=ref_package_by
@@ -1926,6 +1934,9 @@ def package_relationship_delete(
     _check_access("package_relationship_delete", context, data_dict)
 
     relationship.delete()
+    model.Session.flush()
+    logic.index_update_package(context, pkg1.id, defer_commit=True)
+    logic.index_update_package(context, pkg2.id)
     model.repo.commit()
 
 

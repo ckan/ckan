@@ -1,0 +1,1 @@
+Prevent package relationships from being removed when resources are changed, and keep relationship changes synchronized with the search index.
