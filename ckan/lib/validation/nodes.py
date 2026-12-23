@@ -1138,11 +1138,7 @@ class ObjectNode(SchemaNode):
             if isinstance(v, list) and isinstance(self.fields.get(k), ListNode)
         }
 
-        # order fields to validate plain values(FieldNodes) first, and then go
-        # recursively into list/object nodes.
-        ordered_fields = [
-            (k, n) for k, n in self.fields.items() if isinstance(n, FieldNode)
-        ] + [(k, n) for k, n in self.fields.items() if not isinstance(n, FieldNode)]
+        ordered_fields = self._order_fields_for_validation()
 
         for field_name, child_node in ordered_fields:
             # read from ``output`` (not ``raw_mapping``) because earlier sibling
@@ -1196,6 +1192,20 @@ class ObjectNode(SchemaNode):
         # Strip temporary ``missing`` sentinels placed for sibling 4-arg lookups.
         for k in [k for k, v in output.items() if v is missing]:
             output.pop(k, None)
+
+    def _order_fields_for_validation(self):
+        """Return a tuple of field names/values in expected order for validation.
+
+        This method can be overriden in subclasses, to provide custom ordering
+        of fields for validation. For example, you may want to validate fields
+        depending on their custom `weight` attribute, or alphabetically.
+        """
+
+        # order fields to validate plain values(FieldNodes) first, and then go
+        # recursively into list/object nodes.
+        return sorted(
+            self.fields.items(), key=lambda pair: not isinstance(pair[1], FieldNode)
+        )
 
     # LEGACY(4-arg): runs navl ``__extras`` validator lists (e.g. keep_extras,
     # extras_valid_json) against unknown keys.
