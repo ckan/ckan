@@ -3,16 +3,11 @@
 from typing import Any, Callable, NoReturn
 
 
-import ckan.lib.navl.dictization_functions as df
-
 from ckan.common import _, json, config
+from ckan.lib.validation.exc import Invalid, StopOnError, missing
 from ckan.types import (
     Context, FlattenDataDict, FlattenErrorDict, FlattenKey, Validator
 )
-
-missing = df.missing
-StopOnError = df.StopOnError
-Invalid = df.Invalid
 
 
 def keep_extras(key: FlattenKey, data: FlattenDataDict,

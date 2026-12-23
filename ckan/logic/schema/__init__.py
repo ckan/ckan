@@ -1,42 +1,12 @@
-# encoding: utf-8
-
-import inspect
-from functools import wraps
 from typing import Any, Callable, Iterable, cast
 
 import ckan.model
 import ckan.plugins as plugins
 from ckan.logic import get_validator
+from ckan.lib.validation import validator_args
 from ckan.types import (
-    ComplexSchemaFunc, PlainSchemaFunc, Schema, Validator, ValidatorFactory
+    Schema, Validator, ValidatorFactory
 )
-
-
-def validator_args(fn: ComplexSchemaFunc) -> PlainSchemaFunc:
-    """Collect validator names from argument names and pass them to wrapped
-    function.
-
-    Example::
-
-        @validator_args
-        def schema_function(not_empty, ignore):
-            return not_empty, ignore
-
-        ne, ig = schema_function()
-        assert ne is get_validator("not_empty")
-        assert ig is get_validator("ignore")
-    """
-
-    args = inspect.signature(fn).parameters
-
-    @wraps(fn)
-    def wrapper():
-        kwargs = {
-            arg: get_validator(arg)
-            for arg in args}
-        return fn(**kwargs)
-
-    return wrapper
 
 
 @validator_args
