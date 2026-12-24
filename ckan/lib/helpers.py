@@ -1396,7 +1396,11 @@ def markdown_extract(text: str,
     plain = html.unescape(nh3_clean(markdown(text), tags=set()))
     if not extract_length or len(plain) < extract_length:
         return plain
-    return shorten(plain, width=extract_length, placeholder='...')
+    placeholder = '...'
+    shortened = shorten(plain, width=extract_length, placeholder=placeholder)
+    if shortened != placeholder:
+        return shortened
+    return plain[:max(0, extract_length - len(placeholder))].rstrip() + placeholder
 
 
 @core_helper

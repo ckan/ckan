@@ -736,6 +736,28 @@ Notes: this is the classic RDF source but historically has had some problems wit
     assert "collects information" in h.markdown_extract(with_unicode)
 
 
+@pytest.mark.parametrize("text", [
+    "B" * 400,
+    "B" * 400 + " tail",
+    "https://example.com/" + "a" * 300,
+])
+def test_extract_markdown_long_leading_token(text):
+    result = str(h.markdown_extract(text, extract_length=180))
+    assert result == text[:180 - len("...")] + "..."
+    assert len(result) == 180
+
+
+def test_extract_markdown_shortens_on_word_boundaries():
+    text = "one two three four five six seven eight nine ten"
+    assert h.markdown_extract(text, extract_length=20) == "one two three..."
+
+
+def test_extract_markdown_short_text_and_no_limit():
+    assert h.markdown_extract("short text", extract_length=180) == "short text"
+    long_token = "B" * 400
+    assert h.markdown_extract(long_token, extract_length=0) == long_token
+
+
 @pytest.mark.parametrize("string, date", [
     ("2008-04-13", datetime.datetime(2008, 4, 13)),
     ("2008-04-13T20:40:20.123456", datetime.datetime(2008, 4, 13, 20, 40, 20, 123456)),
