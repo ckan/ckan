@@ -1300,6 +1300,38 @@ class TestResourceRead(object):
 
         app.get(url, status=200)
 
+    def test_resource_sidebar_link_name_includes_visible_text(self, app):
+        # WCAG 2.5.3 Label in Name, as in #9675 for the resource list:
+        # an aria-label would replace the sidebar link's visible
+        # (truncated) text as its accessible name
+        dataset = factories.Dataset()
+        active = factories.Resource(
+            package_id=dataset["id"],
+            name="Quarterly sales figures by region",
+        )
+        factories.Resource(
+            package_id=dataset["id"],
+            name="Annual population estimates by district",
+        )
+        url = url_for(
+            "{}_resource.read".format(dataset["type"]),
+            id=dataset["id"], resource_id=active["id"]
+        )
+        response = app.get(url, status=200)
+        # Scope to the resources module: the dataset module above it
+        # (package_wrench.html) has a .flex-fill link too when the
+        # user can edit the dataset
+        sidebar = BeautifulSoup(response.body).select_one(
+            "#headingTwo"
+        ).find_parent("section")
+        items = sidebar.select(".list-group-item .flex-fill")
+        assert [item.name for item in items] == ["span", "a"]
+        for item in items:
+            assert item.get("aria-label") is None
+        texts = [item.get_text(" ", strip=True) for item in items]
+        assert texts[0].startswith("Quarterly sales")
+        assert texts[1].startswith("Annual population")
+
     def test_resource_read_sysadmin(self, app, sysadmin):
         """
         A sysadmin can view resource page.

@@ -31,10 +31,10 @@ Example:
                 {% set url = h.url_for('%s_resource.read' % pkg.type, id=pkg.name, resource_id=resource.id) %}
                   {% if active == resource.id %}
                     <li class="list-group-item active d-flex justify-content-between position-relative">
-                      <span class="flex-fill" aria-label="{{ h.resource_display_name(resource) }}">{{ h.resource_display_name(resource)|truncate(25) }}</span>
+                      <span class="flex-fill">{{ h.resource_display_name(resource)|truncate(25) }}</span>
                   {% else %}
                     <li class="list-group-item d-flex justify-content-between position-relative">
-                      <a class="flex-fill" href="{{ url }}" aria-label="{{ _('Navigate to resource: {name}').format(name=h.resource_display_name(resource)) }}">{{ h.resource_display_name(resource)|truncate(25) }}</a>
+                      <a class="flex-fill" href="{{ url }}">{{ h.resource_display_name(resource)|truncate(25) }}</a>
                   {% endif %}
                     {% if can_edit %}
                       <div class="dropdown end-0">
