@@ -7,6 +7,7 @@ import pytest
 import ckan.plugins as p
 from ckan.config import environment
 from ckan.exceptions import CkanConfigurationException
+from ckan.lib import webassets_tools
 
 ENV_VAR_LIST = [
     (u"CKAN_SQLALCHEMY_URL", u"postgresql://mynewsqlurl/"),
@@ -21,6 +22,17 @@ ENV_VAR_LIST = [
     (u"CKAN_SMTP_MAIL_FROM", u"server@example.com"),
     (u"CKAN_MAX_UPLOAD_SIZE_MB", u"50"),
 ]
+
+
+PLUGIN_WEBASSETS_PATH = "/tmp/ckan-test-webassets-set-by-plugin"
+
+
+class WebassetsPathPlugin(p.SingletonPlugin):
+    """Set the webassets folder from a plugin, like ckanext-envvars does."""
+    p.implements(p.IConfigurer)
+
+    def update_config(self, config):
+        config["ckan.webassets.path"] = PLUGIN_WEBASSETS_PATH
 
 
 @pytest.fixture
@@ -133,3 +145,11 @@ def test_SECRET_KEY_falls_back_to_beaker_session_secret(ckan_config, monkeypatch
     environment.update_config()
 
     assert ckan_config["SECRET_KEY"] == "super_secret"
+
+
+@pytest.mark.ckan_config("ckan.plugins", "test_webassets_path_plugin")
+@pytest.mark.usefixtures("with_plugins")
+def test_webassets_path_set_by_plugin_is_used_to_compile_assets():
+    """Assets are compiled in the same folder they are served from."""
+    assert webassets_tools.get_webassets_path() == PLUGIN_WEBASSETS_PATH
+    assert webassets_tools.env.directory == PLUGIN_WEBASSETS_PATH

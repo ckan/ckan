@@ -74,10 +74,19 @@ def webassets_init() -> None:
     """
     global env
 
-    static_path = get_webassets_path()
-
     env = Environment()
-    env.directory = static_path
+    webassets_configure()
+
+
+def webassets_configure() -> None:
+    """Apply the webassets config options to the current environment.
+
+    Plugins can change these options inside ``IConfigurer.update_config``,
+    which runs after :py:func:`webassets_init`. Calling this function again
+    after that keeps the folder where assets are compiled in sync with the
+    folder they are served from.
+    """
+    env.directory = get_webassets_path()
     env.debug = config["ckan.webassets.debug"]
     env.url = config["ckan.webassets.url"]
 
