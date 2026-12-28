@@ -1,0 +1,4 @@
+Compile assets in the folder set by `ckan.webassets.path` when a plugin sets
+that option inside `IConfigurer.update_config` (e.g. ckanext-envvars). Assets
+were compiled in the previous folder but served from the new one, so they
+returned 404.

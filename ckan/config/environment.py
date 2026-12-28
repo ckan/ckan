@@ -22,7 +22,9 @@ import ckan.lib.search as search
 import ckan.logic as logic
 import ckan.authz as authz
 from ckan.lib import files
-from ckan.lib.webassets_tools import webassets_init, register_core_assets
+from ckan.lib.webassets_tools import (
+    webassets_init, webassets_configure, register_core_assets
+)
 
 from ckan.common import CKANConfig, config, config_declaration
 from ckan.exceptions import CkanConfigurationException
@@ -140,6 +142,10 @@ def update_config() -> None:
         # must do update in place as this does not work:
         # config = plugin.update_config(config)
         plugin.update_config(config)
+
+    # plugins may have changed the webassets options (e.g. ckanext-envvars
+    # setting ``ckan.webassets.path``), apply them to the environment
+    webassets_configure()
 
     # register core assets here, giving plugins an opportunity to override core
     # assets inside IConfigurer.update_config
