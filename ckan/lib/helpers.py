@@ -1347,7 +1347,10 @@ def sorted_extras(package_extras: list[dict[str, Any]],
 @core_helper
 def check_access(
         action: str, data_dict: Optional[dict[str, Any]] = None) -> bool:
-    context: Context = {'user': current_user.name}
+    context: Context = {
+        'user': current_user.name,
+        'auth_user_obj': current_user,
+    }
     if not data_dict:
         data_dict = {}
     try:
